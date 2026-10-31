@@ -23,7 +23,7 @@ Cada documento deve manter os detalhes da sua área; evite copiá-los para esta 
 
 ## Retomada — 2026-10-31
 
-- Branch atual: `feature/ui-vault-integration`, baseada em `feature/vault-encryption`; `main` permanece preservada. Nesta sessão foram criados quatro commits locais: `c1b9ed8` (protege seleção de caminhos), `291943b` (teste de corrida na criação), `fee9d9a` (smoke empacotado exercita diálogos) e `274d981` (benchmark do seletor). Eles ainda não foram enviados.
+- Branch atual: `feature/ui-vault-integration`, baseada em `feature/vault-encryption`; `main` permanece preservada. Os commits `c1b9ed8`, `291943b`, `fee9d9a`, `274d981` e `d4e7e74` foram enviados para `origin/feature/ui-vault-integration`; a branch está sincronizada.
 - Os artefatos locais não rastreados `icone_teste.jpeg` e `screenshots_problemas/` foram preservados e ficaram fora dos commits desta sessão.
 - A UI cria, seleciona, abre e fecha bases; também lista, cria e edita notas com rascunho local e salvamento explícito. Excluir nota ainda não está implementado. O campo de senha aceita Enter; o editor oferece `⌘S`; o diálogo de alterações oferece salvar, descartar e cancelar por botão, com `⌘S`, `⌘⌫` e `Escape`.
 - Execute `./testar_ui.command` (ou abra o arquivo pelo Finder) para rodar os testes focados e iniciar a janela com um perfil sintético isolado em `/private/tmp`. Não use arquivos pessoais nesse perfil.
@@ -42,13 +42,14 @@ Cada documento deve manter os detalhes da sua área; evite copiá-los para esta 
 
 ## Próximos passos
 
-1. **Implementar exclusão segura de notas.** Incluir confirmação no modal próprio do app, respeitar rascunhos pendentes e remover do snapshot também os anexos associados, com testes de persistência e regressão.
-2. **Implementar editor e visualização Markdown**, preservando o texto atual do corpo e sem alterar o schema do cofre.
-3. **Implementar anexos na UI**, com validação dos limites já definidos no schema e persistência exclusivamente dentro do cofre.
-4. **Planejar backup/restauração e migração** antes de futuras mudanças de formato; cobrir falhas e recuperação com fixtures sintéticas.
-5. **Definir o calendário** a partir das datas disponíveis e revisar acessibilidade e comportamento ao fechar o aplicativo.
-6. Antes de usar a base com dados pessoais, fechar os gates restantes de persistência sob falha, backup/restauração e proteção contra gravação em claro. A instalação limpa, compatibilidade com outras versões do macOS e distribuição seguem adiadas.
+1. **Validar fisicamente o `.app` arm64** com perfil e cofre sintéticos: abrir, criar, salvar, fechar e reabrir, conferindo modais e janela visível.
+2. **Implementar exclusão segura de notas.** Definir a decisão para rascunhos pendentes e remover a nota e os anexos associados do snapshot, com testes de cancelamento, persistência, reabertura e falha.
+3. **Implementar editor e visualização Markdown**, preservando `body_markdown` e o schema do cofre.
+4. **Definir backup/restauração** (cópia cifrada ou recriptografia, sobrescrita e recuperação de falha) antes de completar a UI de anexos.
+5. **Implementar anexos na UI** com os limites do schema e persistência apenas no cofre; depois implementar e testar backup/restauração.
+6. **Definir o calendário** e revisar acessibilidade e comportamento ao fechar o aplicativo.
+7. Antes de usar dados pessoais, fechar os gates de instalação limpa, backup/restauração, falha de persistência e proteção contra gravação em claro. Compatibilidade com outras versões do macOS e distribuição seguem adiadas.
 
-Distribuição, instalação limpa, assinatura/notarização e validação em outras versões de macOS continuam adiadas enquanto o uso for particular. O mínimo de versão do sistema também não é uma validação concluída.
+Enquanto o uso for particular, compatibilidade com outras versões do macOS, assinatura/notarização e distribuição ficam adiadas. A instalação limpa continua pendente e é gate antes de usar dados pessoais. O mínimo de versão do sistema também não está validado.
 
 Não fazer commit até receber autorização explícita.
