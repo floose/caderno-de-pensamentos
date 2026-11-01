@@ -117,6 +117,64 @@ def app_with_editor(session):
     return app
 
 
+def vault_with_attached_note(path):
+    image_bytes = (Path(__file__).parent / "fixtures" / "pixel.png").read_bytes()
+    snapshot = VaultSnapshot({
+        "schema_version": 1,
+        "collections": [{"id": "general", "name": "Geral"}],
+        "attachments": [{
+            "id": "attachment-note", "entry_id": "entry-note",
+            "filename": "pixel.png", "media_type": "image/png",
+        }],
+        "entries": [{
+            "id": "entry-note", "title": "Nota sintética", "body_markdown": "Conteúdo",
+            "collection_id": "general", "tags": [],
+            "created_at": "2026-10-24T09:00:00Z", "updated_at": "2026-10-24T09:00:00Z",
+            "published_at": None, "favorite": False, "attachments": ["attachment-note"],
+        }],
+    }, [VaultAttachment(
+        "attachment-note", "pixel.png", "image/png", image_bytes,
+    )])
+    return create_vault(path, "synthetic-password", snapshot), image_bytes
+
+
+def app_for_saved_note(session):
+    app = app_with_editor(session)
+    app.sort_mode = ui.DEFAULT_SORT_MODE
+    app.search_query = ""
+    app.collection_filter_id = None
+    app.tag_filter = None
+    app.favorites_only = False
+    entry = session.snapshot.document["entries"][0]
+    app.active_entry_id = entry["id"]
+    app.title_entry.value = app.saved_title = entry["title"]
+    app.body_editor.value = app.saved_body = entry["body_markdown"]
+    app.saved_collection_id = entry["collection_id"]
+    app.saved_tags = list(entry["tags"])
+    app.saved_favorite = app.favorite_choice = entry["favorite"]
+    return app
+
+
+def bind_real_locked_view(app):
+    app.status = Mock()
+    app.status_detail = Mock()
+    app.new_entry_button = Mock()
+    app.collection_add_button = Mock()
+    app.welcome_area = Mock()
+    app.summary_area = Mock()
+    app.search_area = Mock()
+    app.state_area = Mock()
+    app.close_button = Mock()
+    app.search_placeholder = "⌕   Buscar notas…"
+    app.search_entry = Mock()
+    app.filter_button = Mock()
+    app.sort_button = Mock()
+    app.sort_mode = ui.DEFAULT_SORT_MODE
+    app.summary_values = []
+    app.render_state = Mock()
+    app.show_locked = ui.CadernoApp.show_locked.__get__(app)
+
+
 def test_note_create_edit_close_and_reopen_persist_in_real_vault(tmp_path, monkeypatch):
     path = tmp_path / "synthetic-notes.cpv"
     image_bytes = (Path(__file__).parent / "fixtures" / "pixel.png").read_bytes()
@@ -180,6 +238,208 @@ def test_note_create_edit_close_and_reopen_persist_in_real_vault(tmp_path, monke
     assert app.session.snapshot.document["entries"]
     app._remember_path.assert_called_once_with(path)
     assert app.close_vault()
+
+
+def test_delete_note_removes_linked_attachment_and_persists(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-delete.cpv"
+    session, image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.refresh_notes = Mock()
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: True)
+
+    assert app.delete_entry()
+
+    assert app.active_entry_id is None
+    assert session.snapshot.document["entries"] == []
+    assert session.snapshot.document["attachments"] == []
+    assert session.snapshot.attachments == ()
+    reopened = open_vault(path, "synthetic-password")
+    assert reopened.snapshot.document["entries"] == []
+    assert reopened.snapshot.attachments == ()
+    assert image_bytes not in path.read_bytes()
+    reopened.close()
+
+
+def test_delete_note_resolves_pending_draft_and_cancel_preserves_it(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-delete-pending.cpv"
+    session, _image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.refresh_notes = Mock()
+    app.title_entry.value = "Título alterado"
+    prompt = Mock(return_value="cancel")
+    confirmation = Mock(return_value=True)
+    monkeypatch.setattr(ui, "ask_unsaved_changes", prompt)
+    monkeypatch.setattr(ui, "ask_confirmation", confirmation)
+
+    assert not app.delete_entry()
+
+    prompt.assert_called_once_with(app.root)
+    confirmation.assert_not_called()
+    assert app._active_entry()["title"] == "Nota sintética"
+    assert app.title_entry.value == "Título alterado"
+
+
+def test_delete_note_can_save_pending_draft_before_confirmed_deletion(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-delete-save-draft.cpv"
+    session, _image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.refresh_notes = Mock()
+    app.title_entry.value = "Título alterado"
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "save")
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: True)
+
+    assert app.delete_entry()
+
+    reopened = open_vault(path, "synthetic-password")
+    assert reopened.snapshot.document["entries"] == []
+    assert reopened.snapshot.attachments == ()
+    reopened.close()
+
+
+def test_delete_note_can_discard_pending_draft_before_confirmed_deletion(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-delete-discard-draft.cpv"
+    session, _image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.refresh_notes = Mock()
+    app.title_entry.value = "Título temporário"
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "discard")
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: True)
+
+    assert app.delete_entry()
+
+    reopened = open_vault(path, "synthetic-password")
+    assert reopened.snapshot.document["entries"] == []
+    assert reopened.snapshot.attachments == ()
+    reopened.close()
+
+
+def test_delete_note_cancellation_leaves_saved_entry_and_attachment(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-delete-confirm-cancel.cpv"
+    session, image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.refresh_notes = Mock()
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: False)
+
+    assert not app.delete_entry()
+
+    assert app.active_entry_id == "entry-note"
+    assert session.snapshot.document["entries"][0]["id"] == "entry-note"
+    assert session.snapshot.attachments[0].data == image_bytes
+    assert not app._has_pending_changes()
+
+
+def test_delete_note_requires_confirmation_and_save_failure_preserves_note(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-delete-failure.cpv"
+    session, _image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.refresh_notes = Mock()
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: True)
+    alerts = Mock()
+    monkeypatch.setattr(ui, "show_alert", alerts)
+    original_snapshot = session.snapshot
+    monkeypatch.setattr(session, "save", Mock(side_effect=OSError("synthetic failure")))
+
+    assert not app.delete_entry()
+
+    assert app.active_entry_id == "entry-note"
+    assert session.snapshot == original_snapshot
+    reopened = open_vault(path, "synthetic-password")
+    assert reopened.snapshot.document["entries"][0]["id"] == "entry-note"
+    reopened.close()
+    alerts.assert_called_once()
+
+def test_close_base_resolves_new_unsaved_note_without_orphaning_state(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-close-new-note.cpv"
+    session = create_vault(path, "synthetic-password", VaultSnapshot({
+        "schema_version": 1, "collections": [{"id": "general", "name": "Geral"}],
+        "attachments": [], "entries": [],
+    }))
+    app = app_with_editor(session)
+    bind_real_locked_view(app)
+    app.title_entry.value = "Rascunho novo"
+    app.body_editor.value = "Texto ainda não salvo"
+    decisions = Mock(return_value="save")
+    monkeypatch.setattr(ui, "ask_unsaved_changes", decisions)
+
+    assert app.close_vault()
+
+    decisions.assert_called_once_with(app.root)
+    assert app.session is None
+    assert app.title_entry is None and app.body_editor is None
+    assert app.active_entry_id is None
+    reopened = open_vault(path, "synthetic-password")
+    entries = reopened.snapshot.document["entries"]
+    assert len(entries) == 1
+    assert entries[0]["title"] == "Rascunho novo"
+    assert entries[0]["body_markdown"] == "Texto ainda não salvo"
+    reopened.close()
+
+
+def test_close_after_saving_new_note_does_not_repeat_unsaved_prompt(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-close-saved-note.cpv"
+    session = create_vault(path, "synthetic-password", VaultSnapshot({
+        "schema_version": 1, "collections": [{"id": "general", "name": "Geral"}],
+        "attachments": [], "entries": [],
+    }))
+    app = app_with_editor(session)
+    app.title_entry.value = "Nota já salva"
+    app.body_editor.value = "Sem alterações pendentes"
+    assert app.save_entry()
+    assert not app._has_pending_changes()
+    prompt = Mock(side_effect=AssertionError("não deve haver alterações pendentes"))
+    monkeypatch.setattr(ui, "ask_unsaved_changes", prompt)
+
+    assert app.close_vault()
+
+    prompt.assert_not_called()
+    assert app.session is None
+    reopened = open_vault(path, "synthetic-password")
+    assert len(reopened.snapshot.document["entries"]) == 1
+    assert reopened.snapshot.document["entries"][0]["title"] == "Nota já salva"
+    reopened.close()
+
+
+def test_discarding_new_note_before_close_leaves_no_persisted_entry(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-discard-new-note.cpv"
+    session = create_vault(path, "synthetic-password", VaultSnapshot({
+        "schema_version": 1, "collections": [{"id": "general", "name": "Geral"}],
+        "attachments": [], "entries": [],
+    }))
+    app = app_with_editor(session)
+    bind_real_locked_view(app)
+    app.title_entry.value = "Rascunho descartado"
+    app.body_editor.value = "Não persistir"
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "discard")
+
+    assert app.close_vault()
+
+    assert app.session is None
+    assert app.title_entry is None and app.body_editor is None
+    reopened = open_vault(path, "synthetic-password")
+    assert reopened.snapshot.document["entries"] == []
+    reopened.close()
+
+
+def test_cancelling_close_of_new_note_keeps_session_and_draft(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-cancel-new-note.cpv"
+    session = create_vault(path, "synthetic-password", VaultSnapshot({
+        "schema_version": 1, "collections": [{"id": "general", "name": "Geral"}],
+        "attachments": [], "entries": [],
+    }))
+    app = app_with_editor(session)
+    bind_real_locked_view(app)
+    app.title_entry.value = "Continuar depois"
+    app.body_editor.value = "Rascunho preservado"
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "cancel")
+
+    assert not app.close_vault()
+
+    assert app.session is session
+    assert app.title_entry.value == "Continuar depois"
+    assert app.body_editor.value == "Rascunho preservado"
+    assert app._has_pending_changes()
+    assert session.snapshot.document["entries"] == []
+    session.close()
 
 
 def test_collection_and_tags_edits_are_confirmed_and_persisted(tmp_path, monkeypatch):

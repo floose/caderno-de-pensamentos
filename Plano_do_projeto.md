@@ -66,12 +66,12 @@ Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), 
 - [x] Implementar a lembrança do caminho da última base e os fluxos de base localizada, ausente, movida, inválida e criação de nova base; os probes empacotados atuais passaram nos caminhos sintéticos cobertos.
 - [x] Implementar salvamento explícito no arquivo aberto, com rascunhos locais, proteção ao fechar/trocar e tratamento de falhas.
 - [ ] Implementar exportação e restauração de cópia de segurança criptografada.
-- [ ] Implementar alteração de senha sem expor o conteúdo em disco.
+- [x] Implementar no núcleo a alteração de senha por recriptografia, sem gravar conteúdo em claro; `VaultSession.change_password` e os testes reais de senha nova/antiga estão concluídos. A interface para solicitar e confirmar a nova senha ainda não foi implementada.
 
 ### 4. Migrar as funções do caderno
 
 - [x] Implementar criação, leitura e edição de notas.
-- [ ] Implementar exclusão segura de notas, com confirmação, tratamento de rascunhos pendentes e remoção de anexos associados.
+- [x] Implementar exclusão de notas com confirmação explícita, resolução anterior de rascunhos (salvar/descartar/cancelar) e remoção dos anexos referenciados no mesmo snapshot cifrado. Falhas de salvamento preservam a nota; a UI esclarece que o Caderno não pode desfazer a ação.
 - [x] Implementar rascunhos e organização por coleção e hashtag.
 - [x] Implementar busca por título, conteúdo, coleção e hashtags; a consulta é temporária, combina todos os termos e preserva o rascunho enquanto filtra.
 - [x] Implementar filtros temporários por coleção e hashtag, combináveis com a busca.
@@ -93,6 +93,7 @@ Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), 
 - [ ] Cobrir anexos pela UI e interação física no bundle principal; os anexos estão cobertos no núcleo, não pela UI.
 - [ ] Criar testes de regressão para operações de texto, imagens, backup e migração.
 - [x] Testar no núcleo falha pré-replace, retry e erro simulado de `fsync` do diretório.
+- [x] Cobrir exclusão de nota e anexos, escolhas para rascunho pendente, cancelamento, persistência/reabertura e falha de salvamento; o smoke Tk empacotado também percorre a confirmação real.
 - [ ] Testar no `.app` falta de espaço, encerramento inesperado e recuperação após falha.
 - [ ] Confirmar que nenhum texto ou imagem em claro é gravado fora do cofre.
 - [ ] Testar backup e restauração em uma base de exemplo.
@@ -102,12 +103,12 @@ Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), 
 ### 6. Empacotar e validar no macOS
 
 - [x] Gerar uma prova local do `.app` independente do Python instalado na máquina, com PyInstaller em modo `onedir` e `--windowed`; isso ainda não conclui a validação de distribuição.
-- [x] Compactar a prova do `.app` em ZIP, extrair em outra pasta e abrir o executável sem instalador no Mac atual; repetir com a build atual continua pendente.
+- [x] Compactar a prova do `.app` em ZIP, extrair em outra pasta e abrir o executável sem instalador no Mac atual. A build atual arm64 foi reconstruída, verificada e iniciada com perfil sintético; o smoke UI empacotado passou em 2026-11-01. Compactar/extrair a nova build continua pendente.
 - [ ] Avaliar `--onefile --windowed` somente se um executável único for requisito literal após prototipagem; verificar o custo de extração e inicialização.
 - [ ] Testar em uma instalação limpa do macOS dentro das versões suportadas.
 - [x] Validar a prova inicial em Apple Silicon no Mac atual. macOS 14, versões antigas e outros Macs ficam adiados para distribuição; instalação limpa permanece pendente e é gate antes de usar dados pessoais.
 - [ ] Verificar abertura por duplo clique no Finder e acesso aos arquivos escolhidos.
-- [x] Medir tamanho da prova inicial (~27 MB no `.app`, ~13 MB no ZIP) e corrigir problemas encontrados. Repetir com a build atual continua pendente.
+- [x] Medir tamanho da prova inicial (~27 MB no `.app`, ~13 MB no ZIP) e corrigir problemas encontrados. A build atual ocupa ~33 MB; repetir a compactação/extração continua pendente.
 - [ ] Decidir e, se necessário, configurar assinatura Developer ID e notarização Apple.
 - [ ] Preparar instruções de uso, cópia de segurança e atualização do aplicativo.
 
@@ -146,13 +147,13 @@ Produzir o pacote em um Mac arm64, validar as arquiteturas das dependências e t
 **Ordem das fatias:**
 
 1. Criar, selecionar, abrir e fechar base; tratar base ausente, senha incorreta e arquivo inválido; guardar apenas o último caminho.
-2. [x] Listar, criar e editar notas; salvar, fechar e reabrir sem perder conteúdo. Excluir notas ainda está pendente.
+2. [x] Listar, criar, editar e excluir notas; salvar, fechar e reabrir sem perder conteúdo. Exclusão associada a anexos e confirmação de rascunhos foi coberta por testes.
 3. [x] Organizar notas em coleções e hashtags; suportar rascunhos, favoritos persistentes, modo de foco e exibição de datas e horários.
 4. [x] Buscar, filtrar e ordenar notas; Markdown continua pendente.
 5. Anexar e visualizar imagens; adicionar o calendário baseado nas datas das notas.
 6. Completar backup/restauração, troca de senha na interface, acessibilidade e comportamento ao fechar o aplicativo.
 
-**Sequência recomendada para retomada:** executar `./testar_ui.command` e concluir o aceite manual da fonte corrigida, especialmente Fechar base após expandir escrita; reconstruir e validar fisicamente o `.app` arm64 atualizado; depois implementar exclusão segura de notas; em seguida Markdown; definir backup/restauração antes de completar anexos na UI; então implementar backup/restauração e avançar para calendário e acessibilidade. A instalação limpa permanece gate antes de dados pessoais. Compatibilidade com outras versões do macOS, assinatura e distribuição continuam adiadas para quando forem necessárias.
+**Sequência recomendada para retomada:** concluir o aceite físico do `.app` principal recém-construído; implementar editor e visualização Markdown; definir backup/restauração antes de completar anexos na UI; então implementar anexos e backup/restauração, avançando para calendário e acessibilidade. A instalação limpa permanece gate antes de dados pessoais. Compatibilidade com outras versões do macOS, assinatura e distribuição continuam adiadas para quando forem necessárias.
 
 ### Ponto único para testar a UI (macOS)
 
@@ -166,7 +167,7 @@ Com uma base de teste aberta, use o **+** ao lado de **Coleções** para criar u
 
 Use **Fechar base**, tente abrir com uma senha incorreta e confirme que aparece um erro genérico e a base continua fechada. Repita com a senha correta. Feche o app e dê duplo clique no script outra vez: ele deve encontrar a última base e pedir a senha. Para um arquivo inválido, crie um arquivo de texto na pasta de teste e selecione-o pelo filtro **Todos os arquivos**; a mensagem de erro deve aparecer sem fechar a janela. O diretório usado é exibido no Terminal; não contém dados pessoais e pode ser removido pelo Finder após fechar o aplicativo.
 
-Toda nova tela ou teste de UI deve ser conectado a este ponto único. Os callbacks Tkinter e o backend CPV1 real passaram por testes automatizados e por um aceite com janela Tk real. A tela bloqueada de uma prova do `.app` extraído abriu no Mac atual; o usuário confirmou a interação física com a build de 2026-10-31, anterior às mudanças atuais. O smoke fonte verifica o botão Fechar base e os modais; a interação manual na fonte corrigida e no novo bundle `.app` está pendente. A instalação limpa continua pendente.
+Toda nova tela ou teste de UI deve ser conectado a este ponto único. Os callbacks Tkinter e o backend CPV1 real passaram por testes automatizados e por um aceite com janela Tk real. A tela bloqueada de uma prova do `.app` extraído abriu no Mac atual; o usuário confirmou a interação física com a build de 2026-10-31, anterior às mudanças atuais. Em 2026-11-01, o smoke empacotado atual cobriu confirmação e exclusão, e o bundle principal arm64 foi reconstruído e iniciado com perfil sintético; falta o aceite físico completo do bundle principal e compactar/extrair a build atual. A instalação limpa continua pendente.
 
 #### Interação física com o `.app` atual
 
@@ -181,7 +182,7 @@ CADERNO_CONFIG_DIR="$TEST_PROFILE/config" CADERNO_UI_TEST_PROFILE="$TEST_PROFILE
 printf 'Perfil sintético: %s\n' "$TEST_PROFILE"
 ```
 
-Na janela real do bundle, crie uma base sintética, salve uma nota, feche e reabra a base, teste senha incorreta e correta e confira que a janela e os modais permanecem visíveis e responsivos. Teste também Fechar base após expandir a escrita, escolhendo Cancelar, Descartar e Salvar. O perfil restringe a seleção de bases a essa pasta. Depois de fechar o aplicativo, remova manualmente a pasta temporária impressa no Terminal se desejar. O usuário confirmou o aceite da build anterior; o bundle ainda precisa ser reconstruído e retestado após as mudanças de UI atuais.
+Na janela real do bundle, crie uma base sintética, salve uma nota, feche e reabra a base, teste senha incorreta e correta e confira que a janela e os modais permanecem visíveis e responsivos. Teste também Fechar base após expandir a escrita, escolhendo Cancelar, Descartar e Salvar. O perfil restringe a seleção de bases a essa pasta. Depois de fechar o aplicativo, remova manualmente a pasta temporária impressa no Terminal se desejar. O bundle arm64 foi reconstruído e iniciado em 2026-11-01; o ciclo físico completo ainda precisa ser exercitado nessa build.
 
 ### Medição repetível da listagem do seletor
 
@@ -221,7 +222,7 @@ Legenda: ██ trabalho previsto; .. sem atividade prevista.
 ## Acompanhamento
 
 - **Estado atual:** primeira versão restrita a Apple Silicon (`arm64`), macOS 14 Sonoma ou posterior, Tkinter e distribuição inicial para uso próprio/testes.
-- **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas e editadas com rascunho local e salvamento explícito; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Exclusão de notas, Markdown, anexos pela UI, calendário e backup/restauração permanecem pendentes. Coleção, hashtags e favoritos são editáveis e persistidos, e o fechamento protege alterações pendentes inclusive nos metadados. O fluxo de Fechar base monta a tela bloqueada após sair do modo expandido e não carrega a seleção de coleção entre cofres. Com a base aberta, a faixa de estatísticas é ocultada e o espaçamento vertical da barra superior e do conteúdo é reduzido para ampliar a área de edição; ao fechar, as estatísticas reaparecem. O modo de foco amplia ainda mais a escrita com margens laterais na cor do editor, preserva o rascunho e retorna a campos inválidos quando a validação falha. O editor exibe data e hora de criação, mantém largura mínima de 1000 px e oferece busca, filtros e ordenação. Alertas, entradas de texto, filtros, seletores de coleção, ordenação e navegação de bases usam modais próprios do app. Em 2026-11-01, passaram 157 testes completos; o smoke Tk real também testou o botão de fechamento e o modal com uma sessão CPV1 sintética. A build PyInstaller arm64 e o smoke sintético com `PathDialog` real passaram anteriormente. O usuário confirmou a interação física com a build `.app` anterior; falta validar a fonte corrigida e reconstruir/testar a build atual. A instalação limpa continua pendente.
+- **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown, anexos pela UI, calendário e backup/restauração permanecem pendentes. Coleção, hashtags e favoritos são editáveis e persistidos, e o fechamento protege alterações pendentes inclusive nos metadados. O fluxo de Fechar base monta a tela bloqueada após sair do modo expandido e não carrega a seleção de coleção entre cofres. Com a base aberta, a faixa de estatísticas é ocultada e o espaçamento vertical da barra superior e do conteúdo fica compacto para ampliar a área de edição; ao fechar, as estatísticas reaparecem. O modo de foco amplia a escrita com margens laterais na cor do editor, preserva o rascunho e retorna a campos inválidos quando a validação falha. O editor exibe data e hora de criação, mantém largura mínima de 1000 px e oferece busca, filtros e ordenação. Alertas, entradas de texto, filtros, seletores de coleção, ordenação e navegação de bases usam modais próprios do app. Em 2026-11-01, passaram 163 testes completos, sem skips; o smoke Tk empacotado percorreu a exclusão pela confirmação real e persistência no cofre. O bundle principal arm64 foi reconstruído e iniciado com perfil sintético; o aceite físico completo e a instalação limpa continuam pendentes.
 - **Estado do cofre:** protótipo CPV1 isolado, testado com backend PyNaCl e fixtures sintéticas. Resultados e pendências atuais estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-- **Próximo marco:** confirmar manualmente o fechamento na fonte atualizada; reconstruir e validar o `.app` arm64; depois implementar exclusão segura de notas antes de Markdown. Definir backup/restauração antes de completar anexos e concluir os gates de recuperação antes de usar dados pessoais.
+- **Próximo marco:** concluir o aceite físico do `.app` principal; implementar Markdown; definir backup/restauração antes de completar anexos e concluir os gates de recuperação antes de usar dados pessoais.
 - **Atualizado em:** 2026-11-01.

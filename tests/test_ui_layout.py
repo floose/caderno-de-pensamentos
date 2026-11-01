@@ -93,13 +93,13 @@ def test_note_editor_fits_minimum_window_dimensions():
         + 2 * layout.topbar_vertical_padding
         + 2 * layout.highlight_thickness
     )
-    summary_height = (
-        _text_height(theme.font_summary) + _text_height(theme.font_tiny)
-        + sum(layout.summary_vertical_padding)
+    search_height = (
+        _text_height(theme.font_body) + 2 * layout.search_vertical_padding
+        + layout.search_bottom_padding + 2 * layout.highlight_thickness
     )
     state_height = (
         layout.minimum_window_size[1] - topbar_height
-        - 2 * layout.main_vertical_padding - summary_height
+        - 2 * layout.main_vertical_padding - search_height
     )
     editor_content_height = state_height - 2 * layout.state_vertical_padding - 2 * layout.highlight_thickness
     required_editor_height = (
@@ -123,6 +123,8 @@ def test_note_editor_fits_minimum_window_dimensions():
     metadata_column_width = (editor_width - 8) / 2
 
     assert editor_content_height > required_editor_height
+    assert layout.main_vertical_padding <= 24
+    assert layout.topbar_vertical_padding <= 12
     assert layout.minimum_window_size[0] >= 1000
     assert editor_width >= 400
     assert action_button_width <= editor_width

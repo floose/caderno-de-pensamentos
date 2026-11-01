@@ -737,9 +737,14 @@ def test_search_is_enabled_only_when_a_vault_is_open():
     app.summary_values = []
     app.update_summary = Mock()
     app.render_state = Mock()
+    packing_order = []
+    app.summary_area.pack.side_effect = lambda **_options: packing_order.append("summary")
+    app.welcome_area.pack.side_effect = lambda **_options: packing_order.append("welcome")
 
     app.show_locked()
     assert app.search_query == ""
+    assert packing_order[:2] == ["summary", "welcome"]
+    app.summary_area.pack.assert_called_once_with(fill="x", before=app.search_area)
     app.search_entry.configure.assert_any_call(state="disabled", fg=ui.THEME.muted)
     app.filter_button.configure.assert_called_once_with(text="Filtrar ▾", state="disabled")
     app.sort_button.configure.assert_called_once_with(
@@ -750,6 +755,7 @@ def test_search_is_enabled_only_when_a_vault_is_open():
     session = Mock(path=Path("synthetic.cpv"), snapshot=Mock(document={"entries": [], "collections": []}))
     app.show_unlocked(session)
 
+    app.summary_area.pack_forget.assert_called_once_with()
     app.search_entry.configure.assert_called_with(state="normal")
     app.filter_button.configure.assert_called_with(state="normal")
     app.sort_button.configure.assert_called_with(state="normal")
@@ -767,6 +773,7 @@ def test_switching_vaults_clears_ephemeral_search_and_filters():
     app.search_query = "termo privado"
     app.collection_filter_id = "old-collection"
     app.tag_filter = "old-tag"
+    app.new_entry_collection_id = "old-collection"
     app.status = Mock()
     app.status_detail = Mock()
     app.close_button = Mock()
@@ -780,6 +787,7 @@ def test_switching_vaults_clears_ephemeral_search_and_filters():
 
     assert app.search_query == ""
     assert app.collection_filter_id is None and app.tag_filter is None
+    assert app.new_entry_collection_id is None
     assert app.sort_mode == ui.DEFAULT_SORT_MODE
     assert app.search_entry.insert.call_args.args == (0, "Buscar")
     app.filter_button.configure.assert_any_call(text="Filtrar ▾", state="disabled")

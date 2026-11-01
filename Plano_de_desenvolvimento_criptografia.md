@@ -76,6 +76,7 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 
 - [x] Manter importações do pacote independentes de Tkinter/UI.
 - [x] Validar offline o funcionamento do backend criptográfico pelo probe PyInstaller da build arm64 atual: criação, salvamento, reabertura, senha errada, troca e rejeição da senha antiga.
+- [x] Implementar e testar a troca de senha no núcleo via `VaultSession.change_password`; a UI ainda não oferece um fluxo para a pessoa solicitar essa troca.
 - [ ] Manter docstrings nas APIs públicas e nas etapas criptográficas/de persistência críticas; explicitar propósito, contrato, falhas e garantias sem narrar cada linha.
 - [x] Confirmar que PyNaCl/libsodium entra corretamente na prova inicial do `.app` macOS arm64.
 - [x] Medir KDF e RSS máximo do processo na build atual empacotada; os resultados e limites estão registrados na etapa 1.

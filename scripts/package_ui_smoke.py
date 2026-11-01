@@ -7,7 +7,7 @@ import tkinter as tk
 import traceback
 
 from caderno import ui
-from caderno.vault import open_vault
+from caderno.vault import VaultSnapshot, create_vault, open_vault
 
 
 def _run_ui_flow(profile: Path) -> None:
@@ -30,6 +30,7 @@ def _run_ui_flow(profile: Path) -> None:
         _reject_duplicate_collection(app)
         _exercise_focus_close(app)
         _close_and_reopen_vault(app, vault_path)
+        _exercise_close_button_with_new_draft(app, profile)
     finally:
         if app.session is not None:
             app.session.close()
@@ -296,6 +297,111 @@ def _close_and_reopen_vault(app, vault_path: Path) -> None:
     )
     assert persisted_favorite["tags"] == ["modo-foco"]
     persisted.close()
+    _exercise_packaged_note_deletion(app, vault_path)
+
+
+def _exercise_packaged_note_deletion(app, vault_path: Path) -> None:
+    """Deletes a synthetic note through the real confirmation modal in the bundle."""
+    session = open_vault(vault_path, "synthetic-package-ui-password")
+    app._activate(session)
+    favorite = next(entry for entry in session.snapshot.document["entries"] if entry["favorite"])
+    app.select_entry(favorite["id"])
+    _invoke_note_deletion_with_confirmation(app)
+    assert len(session.snapshot.document["entries"]) == 1
+    assert not session.snapshot.document["attachments"]
+    assert app.close_vault()
+    reopened = open_vault(vault_path, "synthetic-package-ui-password")
+    assert len(reopened.snapshot.document["entries"]) == 1
+    assert reopened.snapshot.document["entries"][0]["title"] == "Nota não favorita"
+    reopened.close()
+
+
+def _invoke_note_deletion_with_confirmation(app) -> None:
+    """Confirma a exclusão acionando Enter no modal real do app empacotado."""
+    original_confirmation = ui.ask_confirmation
+
+    def confirm(parent, title, message, confirm_label):
+        dialog = ui.ConfirmationDialog(parent, title, message, confirm_label)
+        dialog.window.after_idle(lambda: dialog.window.event_generate("<Return>", when="now"))
+        parent.wait_window(dialog.window)
+        assert dialog.result
+        return dialog.result
+
+    ui.ask_confirmation = confirm
+    try:
+        assert app.delete_entry()
+    finally:
+        ui.ask_confirmation = original_confirmation
+
+
+def _exercise_close_button_with_new_draft(app, profile: Path) -> None:
+    """Drives the real close button and unsaved dialog for a new note draft."""
+    password = "synthetic-close-button-password"
+    vault_path = profile / "synthetic-close-button.cpv"
+    session = create_vault(vault_path, password, VaultSnapshot({
+        "schema_version": 1, "collections": [{"id": "default", "name": "Geral"}],
+        "attachments": [], "entries": [],
+    }))
+    app._activate(session)
+    assert app.active_entry_id is None
+    assert not app._has_pending_changes(), (
+        app.title_entry.get(), app.saved_title, app.body_editor.get("1.0", "end-1c"),
+        app.saved_body, app.tags_entry.get(), app.saved_tags, app._editor_metadata(),
+        app.saved_collection_id, app.favorite_choice, app.saved_favorite,
+        app.editor_metadata_ready,
+    )
+    app.title_entry.insert(0, "Rascunho da sequência")
+    app.body_editor.insert("1.0", "Texto pendente")
+    _invoke_close_button_with_unsaved_choice(app, "<Escape>", "cancel")
+    assert app.session is not None
+    assert app.title_entry.get() == "Rascunho da sequência"
+    assert app.body_editor.get("1.0", "end-1c") == "Texto pendente"
+
+    _invoke_close_button_with_unsaved_choice(app, "<Command-BackSpace>", "discard")
+    assert app.session is None
+    discarded = open_vault(vault_path, password)
+    assert discarded.snapshot.document["entries"] == []
+    discarded.close()
+
+    app._activate(open_vault(vault_path, password))
+    assert app.active_entry_id is None and not app._has_pending_changes()
+    app.title_entry.insert(0, "Rascunho salvo")
+    app.body_editor.insert("1.0", "Texto persistido")
+    _invoke_close_button_with_unsaved_choice(app, "<Command-s>", "save")
+    assert app.session is None
+
+    persisted = open_vault(vault_path, password)
+    entries = persisted.snapshot.document["entries"]
+    assert [entry["title"] for entry in entries] == ["Rascunho salvo"]
+    assert entries[0]["body_markdown"] == "Texto persistido"
+    persisted.close()
+
+
+def _invoke_close_button_with_unsaved_choice(app, key: str, expected: str) -> None:
+    """Invokes the actual sidebar button and resolves its real modal via key."""
+    original_prompt = ui.ask_unsaved_changes
+
+    def answer(parent):
+        dialog = ui.UnsavedChangesDialog(parent)
+        dialog.window.after_idle(
+            lambda: dialog.window.event_generate(key, when="now"),
+        )
+
+        def close_if_stalled():
+            if dialog.window.winfo_exists():
+                dialog.choose("timeout")
+
+        dialog.window.after(1500, close_if_stalled)
+        parent.wait_window(dialog.window)
+        assert dialog.result == expected, f"modal de alterações não respondeu a {key}"
+        return dialog.result
+
+    ui.ask_unsaved_changes = answer
+    try:
+        app.close_button.invoke()
+        app.root.update()
+    finally:
+        ui.ask_unsaved_changes = original_prompt
 
 
 def _password_answer_with_enter(password: str):

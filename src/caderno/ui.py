@@ -183,8 +183,8 @@ THEME = UITheme(
     layout=UILayout(
         window_size=(1180, 760), minimum_window_size=(1000, 620),
         sidebar_width=250, sidebar_padding_x=18, sidebar_padding_y=24,
-        main_horizontal_padding=48, main_vertical_padding=45,
-        topbar_vertical_padding=20, state_horizontal_padding=20,
+        main_horizontal_padding=48, main_vertical_padding=24,
+        topbar_vertical_padding=12, state_horizontal_padding=20,
         state_vertical_padding=34, button_horizontal_padding=12,
         highlight_thickness=1, button_vertical_padding=9,
         search_gap=12, search_vertical_padding=10, search_bottom_padding=18,
@@ -367,6 +367,67 @@ def show_alert(parent, title: str, message: str) -> None:
     """Mostra um alerta modal seguindo o tema da interface."""
     dialog = AlertDialog(parent, title, message)
     parent.wait_window(dialog.window)
+
+
+class ConfirmationDialog:
+    """Pede confirmação explícita antes de uma ação destrutiva."""
+
+    def __init__(self, parent, title: str, message: str, confirm_label: str):
+        self.result = False
+        self.window = tk.Toplevel(parent)
+        self.window.withdraw()
+        self.window.title(title)
+        self.window.configure(bg=THEME.paper)
+        self.window.resizable(False, False)
+        self.window.transient(parent)
+        width, height = THEME.layout.alert_dialog_size
+        panel = tk.Frame(self.window, bg=THEME.state_panel, padx=24, pady=20)
+        panel.pack(fill="both", expand=True, padx=18, pady=18)
+        tk.Label(panel, text=title, bg=THEME.state_panel, fg=THEME.state_title,
+                 font=THEME.font_heading).pack(anchor="w", pady=(0, 8))
+        tk.Label(panel, text=message, bg=THEME.state_panel, fg=THEME.muted,
+                 font=THEME.font_body, wraplength=width - 100, justify="left").pack(anchor="w")
+        actions = tk.Frame(panel, bg=THEME.state_panel)
+        actions.pack(fill="x", pady=(18, 0))
+        make_button(actions, "Cancelar", "secondary", pady=8,
+                    command=self.cancel).pack(side="right", padx=(8, 0))
+        self.confirm_button = make_button(
+            actions, confirm_label, "primary", pady=8, command=self.confirm,
+        )
+        self.confirm_button.pack(side="right")
+        self.window.bind("<Return>", self._confirm_event)
+        self.window.bind("<Escape>", self._cancel_event)
+        self.window.protocol("WM_DELETE_WINDOW", self.cancel)
+        self.window.geometry(f"{width}x{height}")
+        self.window.update_idletasks()
+        x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
+        y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
+        self.window.geometry(f"{width}x{height}+{x}+{y}")
+        self.window.deiconify()
+        self.window.grab_set()
+        self.window.after_idle(self.confirm_button.focus_set)
+
+    def _confirm_event(self, _event=None):
+        self.confirm()
+        return "break"
+
+    def _cancel_event(self, _event=None):
+        self.cancel()
+        return "break"
+
+    def confirm(self):
+        self.result = True
+        self.window.destroy()
+
+    def cancel(self):
+        self.window.destroy()
+
+
+def ask_confirmation(parent, title: str, message: str, confirm_label: str) -> bool:
+    """Exibe confirmação modal e retorna True somente após confirmação explícita."""
+    dialog = ConfirmationDialog(parent, title, message, confirm_label)
+    parent.wait_window(dialog.window)
+    return dialog.result
 
 
 class TextInputDialog:
@@ -1225,6 +1286,7 @@ class CadernoApp:
         if self.session is not None:
             self.session.close()
         self.session = session
+        self.new_entry_collection_id = None
         self._reset_search_for_locked_view()
         self.active_entry_id = self._first_entry_id(session.snapshot.document)
         self.show_unlocked(session)
@@ -1237,8 +1299,9 @@ class CadernoApp:
         self.editor_metadata_ready = False
         self.new_entry_button.configure(state="disabled")
         self.collection_add_button.configure(state="disabled")
-        self.welcome_area.pack(fill="x", before=self.summary_area)
         self.search_area.pack(fill="x", before=self.state_area)
+        self.summary_area.pack(fill="x", before=self.search_area)
+        self.welcome_area.pack(fill="x", before=self.summary_area)
         self._reset_search_for_locked_view()
         self.close_button.pack_forget()
         self.update_summary(None)
@@ -1256,6 +1319,7 @@ class CadernoApp:
         self.new_entry_button.configure(state="normal")
         self.collection_add_button.configure(state="normal")
         self.welcome_area.pack_forget()
+        self.summary_area.pack_forget()
         self.search_area.pack(fill="x", before=self.state_area)
         search_entry = getattr(self, "search_entry", None)
         if search_entry is not None:
@@ -1719,6 +1783,11 @@ class CadernoApp:
         actions = tk.Frame(self.editor_panel, bg=THEME.state_panel)
         actions.pack(fill="x", pady=(12, 0))
         self.editor_actions = actions
+        self.delete_entry_button = make_button(
+            actions, "Excluir nota", "secondary", pady=8, command=self.delete_entry,
+            state="normal" if self.active_entry_id else "disabled",
+        )
+        self.delete_entry_button.pack(side="left")
         make_button(
             actions, "Salvar  ⌘S", "primary", pady=8, command=self.save_entry,
         ).pack(side="right")
@@ -1946,6 +2015,45 @@ class CadernoApp:
 
     def discard_editor_changes(self):
         """Restaura o último conteúdo persistido ou limpa o rascunho novo."""
+        self.refresh_notes()
+
+    def delete_entry(self):
+        """Exclui nota e anexos após resolver rascunho e confirmar a ação."""
+        entry = self._active_entry()
+        if entry is None or not self._confirm_pending_changes():
+            return False
+        entry = self._active_entry()
+        if entry is None or not ask_confirmation(
+            self.root, "Excluir nota",
+            f'Excluir “{entry["title"]}” e seus anexos desta base? O Caderno não poderá desfazer a ação.',
+            "Excluir nota",
+        ):
+            return False
+        snapshot = self.session.snapshot
+        document = snapshot.document
+        document["entries"] = [item for item in document["entries"] if item["id"] != entry["id"]]
+        removed_ids = set(entry["attachments"])
+        document["attachments"] = [item for item in document["attachments"] if item["id"] not in removed_ids]
+        attachments = tuple(item for item in snapshot.attachments if item.id not in removed_ids)
+        try:
+            self.session.save(VaultSnapshot(document, attachments))
+        except DurabilityUncertainError:
+            self._finish_entry_deletion()
+            show_alert(self.root, "Gravação incerta", "A exclusão está visível no arquivo, mas a confirmação de durabilidade falhou. Confira a base antes de fechar o aplicativo.")
+            return False
+        except Exception:
+            show_alert(
+                self.root, "Não foi possível confirmar a exclusão",
+                "A base pode ter mudado ou estar indisponível. Reabra e confira antes de tentar novamente.",
+            )
+            return False
+        self._finish_entry_deletion()
+        return True
+
+    def _finish_entry_deletion(self):
+        """Limpa o editor excluído e seleciona a próxima nota visível, se houver."""
+        entries = self._matching_entries()
+        self.active_entry_id = entries[0]["id"] if entries else None
         self.refresh_notes()
 
     def save_entry(self):
