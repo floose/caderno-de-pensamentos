@@ -1,7 +1,8 @@
 import os
 import tkinter as tk
+import calendar as month_calendar
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tkinter import font
 from typing import Literal
@@ -9,10 +10,20 @@ from uuid import uuid4
 
 if __package__:
     from .preferences import load_last_vault, save_last_vault
-    from .vault import DurabilityUncertainError, VaultSession, VaultSnapshot, create_vault, open_vault
+    from .markdown_preview import render_markdown
+    from .image_attachments import load_image_attachment, thumbnail_for_bytes
+    from .vault import (
+        DurabilityUncertainError, VaultSession, VaultSnapshot,
+        create_vault, open_vault, restore_backup as restore_vault_backup,
+    )
 else:
     from preferences import load_last_vault, save_last_vault
-    from vault import DurabilityUncertainError, VaultSession, VaultSnapshot, create_vault, open_vault
+    from markdown_preview import render_markdown
+    from image_attachments import load_image_attachment, thumbnail_for_bytes
+    from vault import (
+        DurabilityUncertainError, VaultSession, VaultSnapshot,
+        create_vault, open_vault, restore_backup as restore_vault_backup,
+    )
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
@@ -33,6 +44,16 @@ SORT_BUTTON_LABELS = {
     "title_asc": "título A–Z",
     "title_desc": "título Z–A",
 }
+MONTH_NAMES_PT = (
+    "", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+    "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+)
+
+
+def local_created_date(entry: dict) -> date:
+    """Converte `created_at` UTC para o dia local usado pelo calendário."""
+    timestamp = datetime.fromisoformat(entry["created_at"].replace("Z", "+00:00"))
+    return timestamp.astimezone().date()
 
 
 @dataclass(frozen=True)
@@ -519,8 +540,11 @@ class PathDialog:
     """Navega diretórios e seleciona um caminho sem abrir painéis do sistema."""
 
     def __init__(self, parent, mode: Literal["open", "save"], initialdir: Path,
-                 allowed_root: Path | None = None):
+                 allowed_root: Path | None = None, purpose: str | None = None,
+                 allowed_suffixes: tuple[str, ...] | None = None):
         self.mode = mode
+        self.purpose = purpose or ("Abrir base" if mode == "open" else "Criar base")
+        self.allowed_suffixes = tuple(suffix.casefold() for suffix in allowed_suffixes or ())
         self.result = None
         self.allowed_root = self._resolved_directory(allowed_root) if allowed_root else None
         self.directory = self._initial_directory(initialdir)
@@ -528,7 +552,7 @@ class PathDialog:
         self.show_all_files = False
         self.window = tk.Toplevel(parent)
         self.window.withdraw()
-        self.window.title("Abrir base" if mode == "open" else "Criar base")
+        self.window.title(self.purpose)
         self.window.configure(bg=THEME.paper)
         self.window.resizable(True, True)
         self.window.transient(parent)
@@ -575,8 +599,9 @@ class PathDialog:
             side="left", padx=(8, 0),
         )
         if self.mode == "open":
+            filter_label = "Bases .cpv" if not self.allowed_suffixes else "Tipos permitidos"
             self.filter_button = make_button(
-                row, "Bases .cpv", "secondary", pady=5, command=self._toggle_file_filter,
+                row, filter_label, "secondary", pady=5, command=self._toggle_file_filter,
             )
             self.filter_button.pack(side="left", padx=(8, 0))
 
@@ -631,7 +656,8 @@ class PathDialog:
         directories = sorted((item for item in entries if item.is_dir()), key=lambda item: item.name.casefold())
         files = sorted((item for item in entries if item.is_file()), key=lambda item: item.name.casefold())
         if self.mode == "open" and not self.show_all_files:
-            files = [item for item in files if item.suffix.casefold() == ".cpv"]
+            suffixes = self.allowed_suffixes or (".cpv",)
+            files = [item for item in files if item.suffix.casefold() in suffixes]
         self.path_items = directories + files
         for item in self.path_items:
             label = f"[Pasta] {item.name}" if item.is_dir() else item.name
@@ -688,7 +714,8 @@ class PathDialog:
 
     def _toggle_file_filter(self):
         self.show_all_files = not self.show_all_files
-        label = "Todos os arquivos" if self.show_all_files else "Bases .cpv"
+        default_label = "Bases .cpv" if not self.allowed_suffixes else "Tipos permitidos"
+        label = "Todos os arquivos" if self.show_all_files else default_label
         self.filter_button.configure(text=label)
         self._refresh_items()
 
@@ -709,7 +736,7 @@ class PathDialog:
                 show_alert(
                     self.window,
                     "Caminho inválido",
-                    "Caminhos com links simbólicos não são aceitos para bases.",
+                    "Caminhos com links simbólicos não são aceitos.",
                 )
                 return None
             resolved = candidate.resolve(strict=self.mode == "open")
@@ -718,7 +745,8 @@ class PathDialog:
             if self.mode == "open":
                 if not resolved.is_file():
                     raise ValueError
-                if not self.show_all_files and resolved.suffix.casefold() != ".cpv":
+                suffixes = self.allowed_suffixes or (".cpv",)
+                if not self.show_all_files and resolved.suffix.casefold() not in suffixes:
                     raise ValueError
             else:
                 if resolved.parent != self.directory or not resolved.parent.is_dir():
@@ -790,9 +818,10 @@ class PathDialog:
 
 
 def ask_path(parent, mode: Literal["open", "save"], initialdir: Path,
-             allowed_root: Path | None = None) -> Path | None:
+             allowed_root: Path | None = None, purpose: str | None = None,
+             allowed_suffixes: tuple[str, ...] | None = None) -> Path | None:
     """Mostra navegador de caminhos do app e retorna Path ou None ao cancelar."""
-    dialog = PathDialog(parent, mode, initialdir, allowed_root)
+    dialog = PathDialog(parent, mode, initialdir, allowed_root, purpose, allowed_suffixes)
     parent.wait_window(dialog.window)
     return dialog.result
 
@@ -1047,6 +1076,160 @@ def ask_filters(parent, collections, tags, selected_collection, selected_tag, fa
     return dialog.result
 
 
+class CalendarDialog:
+    """Navega meses e escolhe uma data de criação sem editar notas."""
+
+    def __init__(
+        self, parent, initial_month: date, counts: dict[date, int],
+        selected: date | None, on_result,
+    ):
+        self.result = None
+        self.on_result = on_result
+        self.completed = False
+        self.month = initial_month.replace(day=1)
+        self.counts = counts
+        self.selected = selected
+        self.window = tk.Toplevel(parent)
+        self.window.withdraw()
+        self.window.title("Calendário de notas")
+        self.window.configure(bg=THEME.paper)
+        self.window.resizable(False, False)
+        self.window.transient(parent)
+        self._build_content()
+        self.window.bind("<Escape>", self._cancel_event)
+        self.window.protocol("WM_DELETE_WINDOW", self.cancel)
+        self._center_on_parent(parent)
+        self.window.deiconify()
+        self.window.grab_set()
+        self.window.after_idle(self.previous_button.focus_set)
+
+    def _build_content(self):
+        panel = tk.Frame(self.window, bg=THEME.state_panel, padx=18, pady=18)
+        panel.pack(fill="both", expand=True, padx=18, pady=18)
+        tk.Label(
+            panel, text="Calendário de notas", bg=THEME.state_panel,
+            fg=THEME.state_title, font=THEME.font_heading,
+        ).pack(anchor="w", pady=(0, 10))
+        self.month_header = tk.Frame(panel, bg=THEME.state_panel)
+        self.month_header.pack(fill="x", pady=(0, 8))
+        self.previous_button = make_button(
+            self.month_header, "‹ Mês anterior", "secondary", pady=5,
+            command=lambda: self._shift_month(-1),
+        )
+        self.previous_button.pack(side="left")
+        self.month_label = tk.Label(
+            self.month_header, bg=THEME.state_panel, fg=THEME.ink,
+            font=THEME.font_label,
+        )
+        self.month_label.pack(side="left", expand=True, padx=8)
+        self.next_button = make_button(
+            self.month_header, "Próximo mês ›", "secondary", pady=5,
+            command=lambda: self._shift_month(1),
+        )
+        self.next_button.pack(side="right")
+        self.days_panel = tk.Frame(panel, bg=THEME.state_panel)
+        self.days_panel.pack(fill="both", expand=True)
+        tk.Label(
+            panel, text="O número após · indica quantas notas foram criadas no dia.",
+            bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
+        ).pack(anchor="w", pady=(6, 0))
+        actions = tk.Frame(panel, bg=THEME.state_panel)
+        actions.pack(fill="x", pady=(10, 0))
+        self.clear_button = make_button(
+            actions, "Limpar data", "secondary", pady=7, command=self.clear,
+        )
+        self.clear_button.pack(side="left")
+        make_button(
+            actions, "Cancelar", "secondary", pady=7, command=self.cancel,
+        ).pack(side="right")
+        self._render_days()
+        self.window.geometry("480x440")
+        self.window.minsize(480, 440)
+
+    def _render_days(self):
+        for child in self.days_panel.winfo_children():
+            child.destroy()
+        self.month_label.configure(
+            text=f"{MONTH_NAMES_PT[self.month.month].capitalize()} {self.month.year}",
+        )
+        for column, label in enumerate(("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")):
+            tk.Label(
+                self.days_panel, text=label, bg=THEME.state_panel,
+                fg=THEME.muted, font=THEME.font_tiny,
+            ).grid(row=0, column=column, sticky="nsew", padx=2, pady=3)
+        self.day_buttons = {}
+        for week_number, week in enumerate(
+            month_calendar.monthcalendar(self.month.year, self.month.month), start=1,
+        ):
+            for weekday, day_number in enumerate(week):
+                if day_number:
+                    self.day_buttons[day_number] = self._render_day_button(
+                        week_number, weekday, day_number,
+                    )
+        for column in range(7):
+            self.days_panel.grid_columnconfigure(column, weight=1, uniform="calendar-day")
+
+    def _render_day_button(self, row, column, day_number):
+        selected_date = self.month.replace(day=day_number)
+        count = self.counts.get(selected_date, 0)
+        prefix = "✓ " if selected_date == self.selected else ""
+        label = f"{prefix}{day_number} · {count}" if count else f"{prefix}{day_number}"
+        button = make_button(
+            self.days_panel, label,
+            "primary" if selected_date == self.selected else "secondary",
+            pady=7, command=lambda value=selected_date: self.choose(value),
+        )
+        button.configure(width=7)
+        button.grid(row=row, column=column, sticky="nsew", padx=2, pady=2)
+        return button
+
+    def _shift_month(self, offset):
+        month_index = self.month.year * 12 + self.month.month - 1 + offset
+        year, month_zero = divmod(month_index, 12)
+        self.month = date(year, month_zero + 1, 1)
+        self._render_days()
+
+    def choose(self, selected: date):
+        self._complete(("date", selected))
+
+    def clear(self):
+        self._complete(("clear", None))
+
+    def _complete(self, result):
+        """Fecha uma vez e entrega o resultado sem bloquear o loop Tk."""
+        if self.completed:
+            return
+        self.completed = True
+        self.result = result
+        if self.window.winfo_exists():
+            try:
+                self.window.grab_release()
+            except tk.TclError:
+                pass
+            self.window.destroy()
+        callback, self.on_result = self.on_result, None
+        callback(result)
+
+    def _center_on_parent(self, parent):
+        self.window.update_idletasks()
+        width, height = 516, 476
+        x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
+        y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
+        self.window.geometry(f"{width}x{height}+{x}+{y}")
+
+    def _cancel_event(self, _event=None):
+        self.cancel()
+        return "break"
+
+    def cancel(self):
+        self._complete(None)
+
+
+def ask_calendar(parent, initial_month: date, counts: dict[date, int], selected, on_result):
+    """Abre o calendário e entrega a escolha ao callback sem bloquear o Tk."""
+    return CalendarDialog(parent, initial_month, counts, selected, on_result)
+
+
 class UnsavedChangesDialog:
     """Pede uma decisão explícita antes de descartar um rascunho alterado."""
 
@@ -1137,6 +1320,7 @@ class CadernoApp:
         self.collection_filter_id = None
         self.tag_filter = None
         self.favorites_only = False
+        self.created_date_filter: date | None = None
         self.sort_mode = DEFAULT_SORT_MODE
         self.editor_metadata_ready = False
         self.focus_mode = False
@@ -1299,6 +1483,11 @@ class CadernoApp:
         self.editor_metadata_ready = False
         self.new_entry_button.configure(state="disabled")
         self.collection_add_button.configure(state="disabled")
+        for name in ("backup_button", "restore_backup_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.configure(state="disabled")
+                button.pack_forget()
         self.search_area.pack(fill="x", before=self.state_area)
         self.summary_area.pack(fill="x", before=self.search_area)
         self.welcome_area.pack(fill="x", before=self.summary_area)
@@ -1318,6 +1507,13 @@ class CadernoApp:
         self.status_detail.configure(text=session.path.name)
         self.new_entry_button.configure(state="normal")
         self.collection_add_button.configure(state="normal")
+        for button, padding in (
+            (getattr(self, "backup_button", None), (8, 0)),
+            (getattr(self, "restore_backup_button", None), (6, 0)),
+        ):
+            if button is not None:
+                button.configure(state="normal")
+                button.pack(fill="x", padx=8, pady=padding)
         self.welcome_area.pack_forget()
         self.summary_area.pack_forget()
         self.search_area.pack(fill="x", before=self.state_area)
@@ -1327,6 +1523,9 @@ class CadernoApp:
         filter_button = getattr(self, "filter_button", None)
         if filter_button is not None:
             filter_button.configure(state="normal")
+        calendar_button = getattr(self, "calendar_button", None)
+        if calendar_button is not None:
+            calendar_button.configure(state="normal")
         sort_button = getattr(self, "sort_button", None)
         if sort_button is not None:
             sort_button.configure(state="normal")
@@ -1371,6 +1570,7 @@ class CadernoApp:
         self.collection_filter_id = None
         self.tag_filter = None
         self.favorites_only = False
+        self.created_date_filter = None
         self.sort_mode = DEFAULT_SORT_MODE
         filter_button = getattr(self, "filter_button", None)
         if filter_button is not None:
@@ -1378,6 +1578,9 @@ class CadernoApp:
         sort_button = getattr(self, "sort_button", None)
         if sort_button is not None:
             sort_button.configure(text=self._sort_button_text(), state="disabled")
+        calendar_button = getattr(self, "calendar_button", None)
+        if calendar_button is not None:
+            calendar_button.configure(text="Calendário ▾", state="disabled")
         search_entry = getattr(self, "search_entry", None)
         if search_entry is None:
             return
@@ -1449,6 +1652,54 @@ class CadernoApp:
         self.sort_button.configure(text=self._sort_button_text())
         self._populate_note_list()
 
+    def choose_calendar(self):
+        """Escolhe um dia de criação e atualiza só a lista de notas."""
+        if self.session is None:
+            return
+        document = self.session.snapshot.document
+        entries = document["entries"]
+        initial_date = self._calendar_initial_date(entries)
+        counts = {}
+        for entry in entries:
+            created_date = local_created_date(entry)
+            counts[created_date] = counts.get(created_date, 0) + 1
+        ask_calendar(
+            self.root, initial_date.replace(day=1), counts,
+            self.created_date_filter, self._apply_calendar_selection,
+        )
+
+    def _apply_calendar_selection(self, selection):
+        """Aplica seleção do calendário sem substituir o rascunho ativo."""
+        if selection is None:
+            return
+        action, selected_date = selection
+        self.created_date_filter = selected_date if action == "date" else None
+        self._update_calendar_button()
+        self._update_filter_button()
+        self._populate_note_list()
+
+    def _calendar_initial_date(self, entries):
+        selected = getattr(self, "created_date_filter", None)
+        if selected is not None:
+            return selected
+        active = self._active_entry()
+        if active is not None:
+            return local_created_date(active)
+        if entries:
+            latest = max(
+                entries,
+                key=lambda entry: datetime.fromisoformat(
+                    entry["created_at"].replace("Z", "+00:00"),
+                ),
+            )
+            return local_created_date(latest)
+        return date.today()
+
+    def _update_calendar_button(self):
+        selected = self.created_date_filter
+        label = f"Data: {selected:%d/%m/%Y} ▾" if selected else "Calendário ▾"
+        self.calendar_button.configure(text=label)
+
     def _sort_button_text(self):
         return f"Ordenar: {SORT_BUTTON_LABELS[self.sort_mode]} ▾"
 
@@ -1462,6 +1713,7 @@ class CadernoApp:
             int(self.collection_filter_id is not None)
             + int(self.tag_filter is not None)
             + int(self.favorites_only)
+            + int(getattr(self, "created_date_filter", None) is not None)
         )
         label = f"Filtros ({active}) ▾" if active else "Filtrar ▾"
         self.filter_button.configure(text=label)
@@ -1496,6 +1748,9 @@ class CadernoApp:
         return all(term in searchable for term in query.split())
 
     def _entry_matches_filters(self, entry) -> bool:
+        selected_date = getattr(self, "created_date_filter", None)
+        if selected_date is not None and local_created_date(entry) != selected_date:
+            return False
         if self.collection_filter_id and entry["collection_id"] != self.collection_filter_id:
             return False
         if self.favorites_only and not entry["favorite"]:
@@ -1509,7 +1764,10 @@ class CadernoApp:
         self.note_entry_ids = [entry["id"] for entry in entries]
         for entry in entries:
             self.note_list.insert("end", entry["title"])
-        has_filters = self.search_query or self.collection_filter_id or self.tag_filter or self.favorites_only
+        has_filters = (
+            self.search_query or self.collection_filter_id or self.tag_filter
+            or self.favorites_only or getattr(self, "created_date_filter", None)
+        )
         if not entries and has_filters:
             self.note_list.insert("end", "Nenhuma nota encontrada")
         if self.active_entry_id in self.note_entry_ids:
@@ -1647,6 +1905,8 @@ class CadernoApp:
         self._initialize_editor_metadata(entry)
         self._render_title_field(title, entry)
         self._render_metadata_fields()
+        self._initialize_editor_attachments(entry)
+        self._render_attachment_panel()
         self._render_body_field(body)
         self._render_editor_actions()
 
@@ -1750,6 +2010,12 @@ class CadernoApp:
             fg=THEME.ink, font=THEME.font_label,
         )
         self.body_label.pack(side="left")
+        self.body_mode = "edit"
+        self.body_mode_button = make_button(
+            self.body_header, "Visualizar", "secondary", pady=5,
+            command=self.toggle_body_preview,
+        )
+        self.body_mode_button.pack(side="right", padx=(0, 8))
         self.focus_button = make_button(
             self.body_header, f"Expandir escrita  {NOTE_FOCUS_SHORTCUT_LABEL}",
             "secondary", pady=5,
@@ -1766,18 +2032,221 @@ class CadernoApp:
             highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.field_border, highlightcolor=THEME.green,
         )
+        self.body_scrollbar = tk.Scrollbar(body_frame, orient="vertical", command=self.body_editor.yview)
         self.body_editor.pack(side="left", fill="both", expand=True)
-        body_scrollbar = tk.Scrollbar(body_frame, orient="vertical", command=self.body_editor.yview)
-        body_scrollbar.pack(side="right", fill="y")
-        self.body_editor.configure(yscrollcommand=body_scrollbar.set)
+        self.body_scrollbar.pack(side="right", fill="y")
+        self.body_editor.configure(yscrollcommand=self.body_scrollbar.set)
         self.body_editor.insert("1.0", body)
         self.body_editor.bind("<KP_Enter>", self._insert_note_newline)
+        self.body_preview = None
+        self.preview_scrollbar = None
+        self.preview_images = []
         for widget in (
             self.title_entry, self.tags_entry, self.collection_selector,
             self.favorite_button, self.body_editor,
         ):
             widget.bind("<Command-s>", self._save_shortcut)
             widget.bind("<Escape>", self._cancel_edit_shortcut)
+
+    def _initialize_editor_attachments(self, entry):
+        snapshot = self.session.snapshot
+        identifiers = set(entry.get("attachments", ())) if entry else set()
+        self.editor_attachments = [item for item in snapshot.attachments if item.id in identifiers]
+        self.saved_editor_attachments = tuple(self.editor_attachments)
+
+    def _render_attachment_panel(self):
+        panel = tk.Frame(self.editor_panel, bg=THEME.state_panel)
+        panel.pack(fill="x", pady=(0, 8))
+        self.attachment_panel = panel
+        header = tk.Frame(panel, bg=THEME.state_panel)
+        header.pack(fill="x")
+        tk.Label(
+            header, text="Imagens anexadas", bg=THEME.state_panel,
+            fg=THEME.ink, font=THEME.font_label,
+        ).pack(side="left")
+        make_button(
+            header, "Adicionar imagem…", "secondary", pady=4,
+            command=self.add_image_attachment,
+        ).pack(side="right")
+        list_area = tk.Frame(panel, bg=THEME.state_panel)
+        list_area.pack(fill="x", pady=(4, 0))
+        self.attachment_canvas = tk.Canvas(
+            list_area, height=104, bg=THEME.state_panel, relief="flat",
+            highlightthickness=0,
+        )
+        scrollbar = tk.Scrollbar(
+            list_area, orient="vertical", command=self.attachment_canvas.yview,
+        )
+        self.attachment_canvas.configure(yscrollcommand=scrollbar.set)
+        self.attachment_list = tk.Frame(self.attachment_canvas, bg=THEME.state_panel)
+        self.attachment_window = self.attachment_canvas.create_window(
+            (0, 0), window=self.attachment_list, anchor="nw",
+        )
+        self.attachment_list.bind(
+            "<Configure>",
+            lambda _event: self.attachment_canvas.configure(
+                scrollregion=self.attachment_canvas.bbox("all"),
+            ),
+        )
+        self.attachment_canvas.bind(
+            "<Configure>",
+            lambda event: self.attachment_canvas.itemconfigure(
+                self.attachment_window, width=event.width,
+            ),
+        )
+        self.attachment_canvas.pack(side="left", fill="x", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        self.attachment_photo_refs = []
+        self._refresh_attachment_list()
+
+    def _refresh_attachment_list(self):
+        for child in self.attachment_list.winfo_children():
+            child.destroy()
+        self.attachment_photo_refs.clear()
+        if not self.editor_attachments:
+            tk.Label(
+                self.attachment_list, text="Nenhuma imagem", bg=THEME.state_panel,
+                fg=THEME.muted, font=THEME.font_tiny,
+            ).pack(anchor="w")
+            return
+        from PIL import Image, ImageTk
+        for attachment in self.editor_attachments:
+            row = tk.Frame(self.attachment_list, bg=THEME.state_panel)
+            row.pack(fill="x", pady=2)
+            try:
+                thumbnail = thumbnail_for_bytes(attachment.data)
+            except ValueError:
+                thumbnail = Image.new("RGBA", (48, 48), THEME.field_border)
+            thumbnail.thumbnail((48, 48))
+            photo = ImageTk.PhotoImage(thumbnail, master=self.root)
+            self.attachment_photo_refs.append(photo)
+            tk.Label(row, image=photo, bg=THEME.state_panel).pack(side="left", padx=(0, 8))
+            tk.Label(
+                row, text=attachment.name, bg=THEME.state_panel,
+                fg=THEME.ink, font=THEME.font_tiny,
+            ).pack(side="left", fill="x", expand=True, anchor="w")
+            make_button(
+                row, "Remover", "secondary", pady=3,
+                command=lambda item_id=attachment.id: self.remove_image_attachment(item_id),
+            ).pack(side="right")
+
+    def add_image_attachment(self):
+        """Valida e inclui uma imagem no rascunho, sem persistir antes de Salvar."""
+        profile = os.environ.get("CADERNO_UI_TEST_PROFILE")
+        initial = Path(profile) if profile else self.session.path.parent
+        selected = ask_path(
+            self.root, "open", initial, Path(profile) if profile else None,
+            "Escolher imagem", (".png", ".jpg", ".jpeg", ".gif", ".webp"),
+        )
+        if selected is None:
+            return
+        try:
+            loaded = load_image_attachment(selected)
+            self._validate_attachment_capacity(loaded.attachment)
+        except Exception:
+            show_alert(
+                self.root, "Imagem não adicionada",
+                "Escolha uma imagem PNG, JPEG, GIF ou WebP válida dentro dos limites do cofre.",
+            )
+            return
+        self.editor_attachments.append(loaded.attachment)
+        self._refresh_attachment_list()
+
+    def _validate_attachment_capacity(self, candidate):
+        from .vault.codec import MAX_AGGREGATE, MAX_ATTACHMENT, MAX_ATTACHMENTS
+        if len(candidate.data) > MAX_ATTACHMENT:
+            raise ValueError("Anexo excede o limite individual")
+        entry = self._active_entry()
+        replaced = set(entry["attachments"]) if entry else set()
+        current = [item for item in self.session.snapshot.attachments if item.id not in replaced]
+        current.extend(self.editor_attachments)
+        if len(current) >= MAX_ATTACHMENTS:
+            raise ValueError("Limite de anexos excedido")
+        if sum(len(item.data) for item in current) + len(candidate.data) > MAX_AGGREGATE:
+            raise ValueError("Limite total de anexos excedido")
+
+    def remove_image_attachment(self, attachment_id):
+        """Marca um anexo para remoção no próximo salvamento da nota."""
+        self.editor_attachments = [
+            item for item in self.editor_attachments if item.id != attachment_id
+        ]
+        self._refresh_attachment_list()
+
+    def toggle_body_preview(self):
+        """Alterna entre a fonte Markdown e uma visualização local sem ações externas."""
+        if self.body_mode == "preview":
+            self.body_preview.pack_forget()
+            self.preview_scrollbar.pack_forget()
+            self.body_editor.pack(side="left", fill="both", expand=True)
+            self.body_scrollbar.pack(side="right", fill="y")
+            self.body_mode = "edit"
+            self.body_mode_button.configure(text="Visualizar")
+            self.body_editor.focus_set()
+            return
+        self._ensure_body_preview()
+        self._populate_body_preview()
+        self.body_editor.pack_forget()
+        self.body_scrollbar.pack_forget()
+        self.body_preview.pack(side="left", fill="both", expand=True)
+        self.preview_scrollbar.pack(side="right", fill="y")
+        self.body_mode = "preview"
+        self.body_mode_button.configure(text="Editar")
+        self.body_preview.focus_set()
+
+    def _ensure_body_preview(self):
+        if self.body_preview is not None:
+            return
+        self.body_preview = tk.Text(
+            self.body_frame, bg=THEME.panel, fg=THEME.ink,
+            font=THEME.font_text, wrap="word", relief="flat", state="disabled",
+            highlightthickness=THEME.layout.highlight_thickness,
+            highlightbackground=THEME.field_border,
+        )
+        self.preview_scrollbar = tk.Scrollbar(
+            self.body_frame, orient="vertical", command=self.body_preview.yview,
+        )
+        self.body_preview.configure(yscrollcommand=self.preview_scrollbar.set)
+        self._configure_preview_tags()
+        self.body_preview.bind("<Command-s>", self._save_shortcut)
+        self.body_preview.bind("<Escape>", self._cancel_edit_shortcut)
+
+    def _configure_preview_tags(self):
+        styles = {
+            "bold": {"font": (*THEME.font_text[:2], "bold")},
+            "italic": {"font": (*THEME.font_text[:2], "italic")},
+            "strike": {"overstrike": True},
+            "code": {"font": THEME.font_fixed, "background": "#e9ece7"},
+            "link": {"foreground": THEME.green, "underline": True},
+            "quote": {"foreground": THEME.muted, "lmargin1": 16, "lmargin2": 16},
+            "list": {"foreground": THEME.green},
+            "rule": {"foreground": THEME.muted},
+            "notice": {"foreground": THEME.muted, "font": THEME.font_label},
+            "math_fallback": {"font": THEME.font_fixed, "foreground": THEME.muted},
+        }
+        for level in range(1, 7):
+            styles[f"heading{level}"] = {"font": (*THEME.font_heading[:2], "bold")}
+        for name, options in styles.items():
+            self.body_preview.tag_configure(name, **options)
+
+    def _populate_body_preview(self):
+        from PIL import ImageTk
+
+        self.preview_images = []
+        self.body_preview.configure(state="normal")
+        self.body_preview.delete("1.0", "end")
+        for segment in render_markdown(self.body_editor.get("1.0", "end-1c")):
+            if segment.image is not None:
+                image = ImageTk.PhotoImage(segment.image, master=self.body_preview)
+                self.preview_images.append(image)
+                self.body_preview.image_create("end", image=image)
+                self.body_preview.insert("end", "\n" if "math" in segment.styles else "")
+            else:
+                start = self.body_preview.index("end-1c")
+                self.body_preview.insert("end", segment.text)
+                end = self.body_preview.index("end-1c")
+                for style in segment.styles:
+                    self.body_preview.tag_add(style, start, end)
+        self.body_preview.configure(state="disabled")
 
     def _render_editor_actions(self):
         actions = tk.Frame(self.editor_panel, bg=THEME.state_panel)
@@ -2000,7 +2469,10 @@ class CadernoApp:
             self._editor_metadata() != (self.saved_collection_id, self.saved_tags)
             or self.favorite_choice != self.saved_favorite
         )
-        return content_changed or metadata_changed
+        attachments_changed = tuple(getattr(self, "editor_attachments", ())) != tuple(
+            getattr(self, "saved_editor_attachments", ()),
+        )
+        return content_changed or metadata_changed or attachments_changed
 
     def _confirm_pending_changes(self):
         if not self._has_pending_changes():
@@ -2078,8 +2550,9 @@ class CadernoApp:
         entry = self._updated_entry(
             document, title, body, collection_id, tags, self.favorite_choice,
         )
+        updated_snapshot = self._snapshot_with_editor_attachments(snapshot, document, entry)
         try:
-            self.session.save(VaultSnapshot(document, snapshot.attachments))
+            self.session.save(updated_snapshot)
         except DurabilityUncertainError:
             self._mark_entry_saved(entry, title, body)
             show_alert(
@@ -2098,6 +2571,24 @@ class CadernoApp:
             return False
         self._mark_entry_saved(entry, title, body)
         return True
+
+    def _snapshot_with_editor_attachments(self, snapshot, document, entry):
+        """Substitui os anexos desta nota sem tocar os das demais notas."""
+        attachments = tuple(getattr(self, "editor_attachments", ()))
+        previous_ids = set(
+            next((item["attachments"] for item in snapshot.document["entries"]
+                  if item["id"] == entry["id"]), ())
+        )
+        entry["attachments"] = [item.id for item in attachments]
+        document["attachments"] = [
+            item for item in document["attachments"] if item["id"] not in previous_ids
+        ]
+        document["attachments"].extend({
+            "id": item.id, "entry_id": entry["id"],
+            "filename": item.name, "media_type": item.media_type,
+        } for item in attachments)
+        retained = tuple(item for item in snapshot.attachments if item.id not in previous_ids)
+        return VaultSnapshot(document, (*retained, *attachments))
 
     def _focus_editor_field(self, widget):
         """Sai do modo expandido antes de mover o foco para um campo oculto."""
@@ -2123,6 +2614,7 @@ class CadernoApp:
         entry["collection_id"] = collection_id or self._default_collection(document)
         entry["tags"] = tags
         entry["favorite"] = favorite
+        entry["attachments"] = [item.id for item in getattr(self, "editor_attachments", ())]
         entry["updated_at"] = now
         return entry
 
@@ -2140,6 +2632,7 @@ class CadernoApp:
         self.saved_collection_id = entry["collection_id"]
         self.saved_tags = list(entry["tags"])
         self.saved_favorite = bool(entry["favorite"])
+        self.saved_editor_attachments = tuple(getattr(self, "editor_attachments", ()))
         self.favorite_choice = self.saved_favorite
         favorite_button = getattr(self, "favorite_button", None)
         if favorite_button is not None:
@@ -2201,6 +2694,88 @@ class CadernoApp:
         self.editor_metadata_ready = False
         self.show_locked()
         return True
+
+    def export_backup(self):
+        """Exporta backup cifrado após resolver qualquer rascunho em edição."""
+        if self.session is None or not self._confirm_pending_changes():
+            return False
+        source_session = self.session
+        destination = self._choose_backup_path(
+            "save", "Exportar backup criptografado", source_session.path.parent,
+        )
+        if destination is None:
+            return False
+        try:
+            source_session.export_backup(destination)
+        except DurabilityUncertainError:
+            show_alert(
+                self.root, "Cópia com gravação incerta",
+                f"O arquivo pode estar visível em {destination}. Confira-o abrindo a cópia antes de confiar nela.",
+            )
+            return False
+        except Exception:
+            show_alert(
+                self.root, "Não foi possível exportar o backup",
+                "A base pode ter mudado, o destino pode existir ou o local pode estar indisponível. Nenhum arquivo foi sobrescrito.",
+            )
+            return False
+        show_alert(self.root, "Backup exportado", f"A cópia criptografada foi criada em {destination}.")
+        return True
+
+    def restore_backup(self):
+        """Restaura backup autenticado para arquivo novo e ativa a cópia resultante."""
+        if self.session is None or not self._confirm_pending_changes():
+            return False
+        backup = self._choose_backup_path("open", "Escolher backup para restaurar")
+        if backup is None:
+            return False
+        destination = self._choose_backup_path(
+            "save", "Restaurar como nova base", backup.parent,
+        )
+        if destination is None or not self._confirm_restore_destination(destination):
+            return False
+        password = ask_password(
+            self.root, "Senha do backup",
+            "Digite a senha que protege esta cópia. Ela pode ser diferente da senha da base atual.",
+            "Restaurar cópia",
+        )
+        if password is None:
+            return False
+        try:
+            restored = restore_vault_backup(backup, destination, password)
+        except DurabilityUncertainError:
+            show_alert(
+                self.root, "Restauração com gravação incerta",
+                f"O arquivo pode estar visível em {destination}. A base atual continua aberta; tente abrir a cópia para validá-la.",
+            )
+            return False
+        except Exception:
+            show_alert(
+                self.root, "Não foi possível restaurar o backup",
+                "A senha pode estar incorreta ou a cópia pode estar inválida, alterada ou indisponível. A base atual continua aberta.",
+            )
+            return False
+        self._activate(restored)
+        self._remember_path(destination)
+        return True
+
+    def _choose_backup_path(self, mode, purpose, reference_path=None):
+        profile = os.environ.get("CADERNO_UI_TEST_PROFILE")
+        initialdir = Path(profile) if profile else Path(reference_path or self.session.path).parent
+        selected = ask_path(
+            self.root, mode, initialdir, Path(profile) if profile else None, purpose=purpose,
+        )
+        if selected is not None and not self._path_allowed_in_test_profile(selected):
+            show_alert(self.root, "Arquivo fora da pasta de teste", "Use somente arquivos dentro do perfil sintético indicado no Terminal.")
+            return None
+        return selected
+
+    def _confirm_restore_destination(self, destination):
+        return ask_confirmation(
+            self.root, "Restaurar como nova base",
+            f"A base atual continuará no arquivo original. Será criada uma cópia em {destination}, e o Caderno passará a usar essa cópia. Nenhum arquivo será sobrescrito.",
+            "Restaurar cópia",
+        )
 
     def close_app(self):
         if not self.close_vault():
@@ -2331,6 +2906,14 @@ def build_sidebar_status(parent: tk.Widget, app: CadernoApp) -> None:
         wraplength=200,
     )
     app.status_detail.pack(fill="x", padx=9, pady=(5, 10))
+    app.backup_button = make_button(
+        status, "Exportar backup…", "secondary", pady=7,
+        command=app.export_backup, state="disabled",
+    )
+    app.restore_backup_button = make_button(
+        status, "Restaurar backup…", "secondary", pady=7,
+        command=app.restore_backup, state="disabled",
+    )
     app.close_button = make_button(
         status, "Fechar base", "secondary", pady=7, command=app.close_vault,
     )
@@ -2461,7 +3044,12 @@ def build_search(parent: tk.Widget, app: CadernoApp) -> None:
         row, app._sort_button_text(), "secondary", pady=9,
         command=app.choose_sort, state="disabled",
     )
+    app.calendar_button = make_button(
+        row, "Calendário ▾", "secondary", pady=9,
+        command=app.choose_calendar, state="disabled",
+    )
     app.sort_button.pack(side="right")
+    app.calendar_button.pack(side="right", padx=(8, 0))
     app.filter_button.pack(side="right", padx=(8, 0))
 
 

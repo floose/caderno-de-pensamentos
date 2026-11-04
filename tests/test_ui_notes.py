@@ -2,6 +2,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from caderno import ui
 from caderno.vault import (
     DurabilityUncertainError, VaultAttachment, VaultSnapshot, create_vault, open_vault,
@@ -101,6 +103,8 @@ def app_with_editor(session):
     app.editor_metadata_ready = True
     app.title_entry = FakeEntry()
     app.body_editor = FakeBody()
+    app.editor_attachments = []
+    app.saved_editor_attachments = ()
     app.update_summary = Mock()
     app.refresh_notes = Mock()
     app.show_locked = Mock()
@@ -152,7 +156,89 @@ def app_for_saved_note(session):
     app.saved_collection_id = entry["collection_id"]
     app.saved_tags = list(entry["tags"])
     app.saved_favorite = app.favorite_choice = entry["favorite"]
+    app.editor_attachments = [
+        item for item in session.snapshot.attachments
+        if item.id in set(entry["attachments"])
+    ]
+    app.saved_editor_attachments = tuple(app.editor_attachments)
     return app
+
+
+def test_save_note_adds_image_and_keeps_attachment_bytes_encrypted(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-attachment-edit.cpv"
+    session, image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    second = VaultAttachment("attachment-second", "pixel-copia.png", "image/png", image_bytes)
+    app.editor_attachments.append(second)
+    monkeypatch.setattr(ui, "show_alert", Mock())
+
+    assert app._has_pending_changes()
+    assert app.save_entry()
+
+    reopened = open_vault(path, "synthetic-password")
+    persisted = reopened.snapshot
+    entry = persisted.document["entries"][0]
+    assert entry["attachments"] == ["attachment-note", "attachment-second"]
+    assert {item.id for item in persisted.attachments} == set(entry["attachments"])
+    assert persisted.attachments[1].data == image_bytes
+    reopened.close()
+
+
+def test_attachment_save_failure_preserves_pending_draft(tmp_path, monkeypatch):
+    session, image_bytes = vault_with_attached_note(tmp_path / "synthetic-attachment-failure.cpv")
+    app = app_for_saved_note(session)
+    second = VaultAttachment("attachment-pending", "pending.png", "image/png", image_bytes)
+    app.editor_attachments.append(second)
+    monkeypatch.setattr(ui, "show_alert", Mock())
+    monkeypatch.setattr(session, "save", Mock(side_effect=OSError("synthetic failure")))
+
+    assert not app.save_entry()
+    assert app.editor_attachments[-1] == second
+    assert app._has_pending_changes()
+
+
+def test_removing_one_notes_attachment_preserves_another_notes_attachment(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-two-note-attachments.cpv"
+    image_bytes = (Path(__file__).parent / "fixtures" / "pixel.png").read_bytes()
+    second_attachment = VaultAttachment(
+        "attachment-other", "other-pixel.png", "image/png", image_bytes,
+    )
+    snapshot = VaultSnapshot({
+        "schema_version": 1,
+        "collections": [{"id": "general", "name": "Geral"}],
+        "attachments": [
+            {"id": "attachment-note", "entry_id": "entry-note",
+             "filename": "pixel.png", "media_type": "image/png"},
+            {"id": "attachment-other", "entry_id": "entry-other",
+             "filename": "other-pixel.png", "media_type": "image/png"},
+        ],
+        "entries": [
+            {"id": "entry-note", "title": "Nota sintética", "body_markdown": "Conteúdo",
+             "collection_id": "general", "tags": [], "created_at": "2026-10-24T09:00:00Z",
+             "updated_at": "2026-10-24T09:00:00Z", "published_at": None,
+             "favorite": False, "attachments": ["attachment-note"]},
+            {"id": "entry-other", "title": "Outra nota sintética", "body_markdown": "Outro",
+             "collection_id": "general", "tags": [], "created_at": "2026-10-24T09:00:00Z",
+             "updated_at": "2026-10-24T09:00:00Z", "published_at": None,
+             "favorite": False, "attachments": ["attachment-other"]},
+        ],
+    }, [
+        VaultAttachment("attachment-note", "pixel.png", "image/png", image_bytes),
+        second_attachment,
+    ])
+    session = create_vault(path, "synthetic-password", snapshot)
+    app = app_for_saved_note(session)
+    app.editor_attachments.clear()
+    monkeypatch.setattr(ui, "show_alert", Mock())
+
+    assert app.save_entry()
+
+    reopened = open_vault(path, "synthetic-password")
+    entries = {item["id"]: item for item in reopened.snapshot.document["entries"]}
+    assert entries["entry-note"]["attachments"] == []
+    assert entries["entry-other"]["attachments"] == ["attachment-other"]
+    assert reopened.snapshot.attachments == (second_attachment,)
+    reopened.close()
 
 
 def bind_real_locked_view(app):
@@ -810,3 +896,144 @@ def test_ui_treats_post_replace_durability_error_as_visible_save(tmp_path, monke
     reader = open_vault(path, "synthetic-password")
     assert reader.snapshot.document["entries"][0]["title"] == "Nota visível"
     reader.close()
+
+
+def test_ui_export_backup_saves_pending_note_before_copy(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-current.cpv"
+    backup = tmp_path / "synthetic-backup.cpv"
+    session, _image = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.body_editor.value += " revisão sintética"
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "save")
+    monkeypatch.setattr(ui, "ask_path", lambda *_args, **_kwargs: backup)
+    monkeypatch.setattr(ui, "show_alert", Mock())
+
+    assert app.export_backup()
+
+    reader = open_vault(backup, "synthetic-password")
+    assert reader.snapshot.document["entries"][0]["body_markdown"].endswith(
+        "revisão sintética"
+    )
+    reader.close()
+    session.close()
+
+
+def test_ui_export_cancel_and_save_failure_stop_before_selecting_destination(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-current.cpv"
+    session, _image = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.body_editor.value += " edição pendente"
+    choose_path = Mock()
+    monkeypatch.setattr(ui, "ask_path", choose_path)
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "save")
+    monkeypatch.setattr(session, "save", Mock(side_effect=OSError("synthetic save failure")))
+    monkeypatch.setattr(ui, "show_alert", Mock())
+
+    assert not app.export_backup()
+    choose_path.assert_not_called()
+    assert app.session is session
+    assert "edição pendente" in app.body_editor.value
+    session.close()
+
+
+def test_ui_restore_cancels_before_any_path_when_pending_changes_are_cancelled(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-current.cpv"
+    session, _image = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.body_editor.value += " rascunho"
+    monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: "cancel")
+    choose_path = Mock()
+    monkeypatch.setattr(ui, "ask_path", choose_path)
+
+    assert not app.restore_backup()
+
+    choose_path.assert_not_called()
+    assert app.session is session
+    assert "rascunho" in app.body_editor.value
+    session.close()
+
+
+def test_ui_restore_success_activates_copy_and_remembers_new_path(tmp_path, monkeypatch):
+    source_path = tmp_path / "synthetic-current.cpv"
+    backup = tmp_path / "synthetic-backup.cpv"
+    target = tmp_path / "synthetic-restored.cpv"
+    session, _image = vault_with_attached_note(source_path)
+    source_bytes = source_path.read_bytes()
+    session.export_backup(backup)
+    app = app_for_saved_note(session)
+    monkeypatch.setattr(ui, "ask_path", lambda _parent, mode, *_args, **_kwargs:
+                        backup if mode == "open" else target)
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: True)
+    monkeypatch.setattr(ui, "ask_password", lambda *_args: "synthetic-password")
+
+    assert app.restore_backup()
+
+    assert app.session.path == target
+    assert app._remember_path.call_args.args == (target,)
+    assert source_path.read_bytes() == source_bytes
+    assert target.read_bytes() == backup.read_bytes()
+    app.session.close()
+
+
+@pytest.mark.parametrize("cancel_stage", ["source", "destination", "confirmation", "password"])
+def test_ui_restore_cancellation_keeps_current_session(tmp_path, monkeypatch, cancel_stage):
+    current_path = tmp_path / "synthetic-current.cpv"
+    source = tmp_path / "synthetic-backup.cpv"
+    target = tmp_path / "synthetic-restored.cpv"
+    session = Mock(path=current_path, snapshot=Mock(document={
+        "collections": [{"id": "synthetic-collection", "name": "Geral"}],
+        "entries": [], "attachments": [],
+    }))
+    app = app_with_editor(session)
+    selected_paths = []
+
+    def choose_path(_parent, mode, _initial, _root, purpose=None):
+        selected_paths.append((mode, purpose))
+        if cancel_stage == "source":
+            return None
+        if mode == "open":
+            return source
+        if cancel_stage == "destination":
+            return None
+        return target
+
+    monkeypatch.setattr(ui, "ask_path", choose_path)
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: cancel_stage != "confirmation")
+    monkeypatch.setattr(ui, "ask_password", lambda *_args: None if cancel_stage == "password" else "secret")
+
+    assert not app.restore_backup()
+    assert app.session is session
+    assert selected_paths
+    assert not target.exists()
+
+
+def test_ui_restore_failure_and_uncertain_durability_keep_current_session(tmp_path, monkeypatch):
+    source_path = tmp_path / "synthetic-current.cpv"
+    backup = tmp_path / "synthetic-backup.cpv"
+    target = tmp_path / "synthetic-restored.cpv"
+    session, _image = vault_with_attached_note(source_path)
+    session.export_backup(backup)
+    app = app_for_saved_note(session)
+    monkeypatch.setattr(ui, "ask_path", lambda _parent, mode, *_args, **_kwargs:
+                        backup if mode == "open" else target)
+    monkeypatch.setattr(ui, "ask_confirmation", lambda *_args: True)
+    alerts = Mock()
+    monkeypatch.setattr(ui, "show_alert", alerts)
+    monkeypatch.setattr(ui, "ask_password", lambda *_args: "wrong synthetic password")
+
+    assert not app.restore_backup()
+    assert app.session is session
+    assert not target.exists()
+    assert "Não foi possível restaurar" in alerts.call_args.args[1]
+
+    monkeypatch.setattr(ui, "ask_password", lambda *_args: "synthetic-password")
+    target.write_bytes(b"synthetic destination sentinel")
+    assert not app.restore_backup()
+    assert target.read_bytes() == b"synthetic destination sentinel"
+    target.unlink()
+    monkeypatch.setattr(vault_api, "_sync_parent", Mock(side_effect=DurabilityUncertainError("synthetic")))
+    assert not app.restore_backup()
+    assert app.session is session
+    assert target.read_bytes() == backup.read_bytes()
+    assert app._remember_path.call_count == 0
+    session.close()

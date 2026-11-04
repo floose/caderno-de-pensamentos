@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from caderno import ui
-from caderno.vault import VaultSnapshot
+from caderno.vault import VaultAttachment, VaultSnapshot
 
 
 class FakeTextField:
@@ -1093,7 +1093,13 @@ def test_save_edit_preserves_created_time_tags_favorite_and_attachments(monkeypa
         }],
     }
     app.session = Mock()
-    app.session.snapshot = VaultSnapshot(document)
+    attachment = VaultAttachment(
+        "attachment-1", "pixel.png", "image/png",
+        (Path(__file__).parent / "fixtures" / "pixel.png").read_bytes(),
+    )
+    app.session.snapshot = VaultSnapshot(document, [attachment])
+    app.editor_attachments = [attachment]
+    app.saved_editor_attachments = (attachment,)
     app.active_entry_id = "entry-1"
     app.title_entry.value = "Depois"
     app.body_editor.value = "Texto editado"
@@ -1362,6 +1368,7 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
     for widget_name in ("Label", "Frame", "Entry", "Text", "Scrollbar"):
         monkeypatch.setattr(ui.tk, widget_name, FakeEditorWidget)
     monkeypatch.setattr(ui.tk, "StringVar", FakeStringVar)
+    monkeypatch.setattr(ui.CadernoApp, "_render_attachment_panel", Mock())
     monkeypatch.setattr(
         ui, "make_button",
         lambda _parent, label, _variant, pady=0, command=None, **_kwargs:
@@ -1526,6 +1533,7 @@ def test_note_editor_connects_vertical_scrollbar_to_text_widget(monkeypatch):
     for widget_name in ("Label", "Frame", "Entry", "Text", "Scrollbar"):
         monkeypatch.setattr(ui.tk, widget_name, create_widget)
     monkeypatch.setattr(ui.tk, "StringVar", FakeStringVar)
+    monkeypatch.setattr(ui.CadernoApp, "_render_attachment_panel", Mock())
     monkeypatch.setattr(ui, "make_button", lambda *_args, **_kwargs: FakeDialogWidget())
 
     ui.CadernoApp._render_note_editor(app, None)

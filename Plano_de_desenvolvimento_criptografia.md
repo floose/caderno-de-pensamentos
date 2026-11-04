@@ -1,7 +1,7 @@
 # Plano de desenvolvimento do banco criptografado
 
-**Branch:** `feature/vault-encryption`
-**Estado:** protótipo CPV1 implementado; o backend real passou em round-trip com fixtures sintéticas e a UI na branch de integração usa sua fachada. Os probes automatizados da build arm64 atual passaram, incluindo senha incorreta/correta, troca de senha e persistência. A interação física no bundle principal e outros gates de segurança continuam pendentes antes de dados pessoais.
+**Branch de origem do núcleo:** `feature/vault-encryption`. **Branch atual de integração:** `feature/ui-vault-integration`.
+**Estado:** núcleo CPV1 e backup/restauração cifrados implementados; o backend real passou em round-trip com fixtures sintéticas e a UI na branch de integração usa sua fachada. Os probes PyInstaller arm64 passaram, incluindo troca de senha, cópia idêntica de ciphertext e restauração autenticada. Aceite físico completo do bundle principal, instalação limpa e outros gates de segurança continuam pendentes antes de dados pessoais.
 
 Este é o roteiro de execução para o agente desenvolvedor e o agente cético. A especificação técnica única está em [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md). O plano cobre o armazenamento local de textos e imagens e a função que protege o arquivo inteiro com senha.
 
@@ -11,7 +11,9 @@ O programa organiza textos e imagens num arquivo e usa uma biblioteca pronta par
 
 Isso ainda é um protótipo: PyNaCl 1.6.2 está instalado no ambiente do projeto e o fluxo real passou com textos e imagens sintéticos, inclusive uma amostra de um milhão de palavras. Não testamos um arquivo de 40 MB; esse foi apenas um cenário hipotético, não um requisito. Os probes da build atual mediram Argon2id e passaram no ciclo empacotado; falta interação física no bundle principal e avaliação em outros Macs. Enquanto o caderno estiver aberto, o conteúdo e a chave precisam existir na memória do programa.
 
-**Estado atual:** o núcleo e o benchmark foram testados no runtime Python deste Mac, e a build arm64 atual passou os probes criptográficos e UI empacotados. A revisão cética dos testes do núcleo não encontrou achados críticos/altos abertos. Dados pessoais e distribuição aguardam os gates restantes, incluindo falhas de persistência no app, backup/restauração e auditoria de gravação em claro.
+**Estado atual:** o núcleo, o backup byte a byte e a restauração para arquivo novo foram testados no runtime Python e na build arm64 deste Mac. O probe empacotado exercita backup feito antes de troca de senha, senha antiga, destino novo e preservação dos bytes. Falhas de persistência no app, instalação limpa e auditoria completa de gravação em claro continuam gates antes de dados pessoais.
+
+**Nota da integração (2026-11-04):** este plano registra a validação do núcleo CPV1; não atesta o código mais recente da UI. Na branch `feature/ui-vault-integration`, o calendário foi implementado e os 9 testes focados passaram, mas o smoke empacotado ainda não foi concluído. A build principal e a suíte completa são anteriores a essa alteração; reconstruir e validar novamente antes de usar dados particulares.
 
 ## Critério de validação do núcleo
 
@@ -19,7 +21,7 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 
 ## Limites de trabalho
 
-- Trabalhar em `feature/vault-encryption`, dentro de `src/caderno/vault/` e dos testes relacionados. Não alterar `src/caderno/ui.py` nesta etapa.
+- O limite original da etapa isolada era `src/caderno/vault/` e seus testes na branch `feature/vault-encryption`. A integração de UI foi autorizada posteriormente na branch `feature/ui-vault-integration`; o núcleo continua independente de Tkinter. O desenvolvimento está pausado a pedido do usuário, conforme a memória do projeto.
 - Manter a API independente da interface: `create_vault`, `open_vault` e `VaultSession`.
 - Usar apenas conteúdo sintético de `tests/fixtures/`; nunca adicionar dados pessoais, senha, chave, plaintext de usuário ou cofre descriptografado ao repositório.
 - Não implementar primitivas criptográficas próprias; mudanças de formato ou parâmetros devem ser registradas e criticadas antes de codificar.
@@ -68,9 +70,9 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 - [x] O agente cético revisou os testes do núcleo, os deltas de schema, adulteração, persistência e benchmark; as correções foram reavaliadas.
 - [x] Achados e limites remanescentes foram registrados abaixo; não há achado crítico/alto aberto na revisão do núcleo no runtime atual.
 - [x] Revisar KDF e rejeição pré-derivação, autenticação de stream, marcadores de plaintext no temporário, schema e atomicidade. As verificações são testes de protótipo, não prova formal nem auditoria completa do aplicativo.
-- [ ] Fazer revisão da integração UI + `.app`, dependências nativas e mensagens de erro após o empacotamento.
+- [ ] Concluir revisão global da integração UI + `.app`, dependências nativas e mensagens de erro. As features Markdown e backup/restauração foram revisadas separadamente pelo cético; aceite físico completo do app principal e instalação limpa seguem pendentes.
 
-**Saída da etapa:** alcançada para o núcleo isolado no runtime Python testado; a revisão do pacote e da UI permanece pendente.
+**Saída da etapa:** alcançada para o núcleo isolado no runtime Python testado; as revisões de Markdown e backup/restauração estão concluídas, mas o gate global de integração do `.app` permanece pendente.
 
 ### 5. Preparar integração, sem acoplar o núcleo à UI
 
@@ -83,7 +85,7 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 - [x] Integrar criar/selecionar/desbloquear base e salvar snapshots pela API; manter formato CPV1 fora da UI e mostrar mensagem genérica em qualquer falha de abertura. O probe empacotado cobre o ciclo sintético de notas pela UI.
 - [x] Validar automaticamente no runtime empacotado criar/abrir/salvar/reabrir e senha errada/correta na UI; o probe de backend também cobre troca de senha. Interação física com o bundle principal continua pendente.
 
-A UI será integrada em fatias verticais na branch `feature/ui-vault-integration`, usando a fachada pública e fixtures sintéticas. A sequência e os papéis dos agentes estão no “Processo de desenvolvimento da UI e das funcionalidades” do [`Plano_do_projeto.md`](Plano_do_projeto.md). A prova `.app` arm64 pode avançar em paralelo; dados pessoais continuam bloqueados até os gates de integração descritos ali.
+A UI já está integrada em fatias verticais na branch `feature/ui-vault-integration`, usando a fachada pública e fixtures sintéticas. O ciclo de revisão descrito abaixo registra o processo utilizado; a pausa solicitada pelo usuário prevalece sobre a autonomia de implementação. Dados pessoais continuam bloqueados até os gates de integração do [`Plano_do_projeto.md`](Plano_do_projeto.md).
 
 ## Papéis dos agentes
 
@@ -93,16 +95,16 @@ A UI será integrada em fatias verticais na branch `feature/ui-vault-integration
 
 **Ciclo:** desenvolvedor implementa um marco → cético revisa → desenvolvedor corrige → cético confirma. A coordenação relata o resultado; commit e integração continuam sob autorização da pessoa responsável.
 
-## Estado de partida
+## Estado de partida e API atual
 
-- A fachada em `src/caderno/vault/` já oferece `create_vault(path, password, snapshot)`, `open_vault(path, password)` e `VaultSession` com `snapshot`, `save`, `change_password` e `close`.
-- `tests/fixtures/cofre_exemplo.json` contém duas notas sintéticas para testes rápidos; `tests/fixtures/cofre_volume.json` contém cinco textos sintéticos de 5.000 palavras cada para teste de volume. A pasta `tests/fixtures/imagens/` recebe imagens de teste fornecidas pela pessoa responsável.
-- `tests/fixtures/pixel.png` continua sendo uma imagem sintética pequena para os testes automatizados existentes.
+- A fachada em `src/caderno/vault/` oferece `create_vault(path, password, snapshot)`, `open_vault(path, password)`, `restore_backup(source, destination, password)` e `VaultSession` com `snapshot`, `save`, `change_password`, `export_backup(destination)` e `close`.
+- `tests/fixtures/cofre_exemplo.json` contém duas notas sintéticas para testes rápidos; `tests/fixtures/cofre_volume.json` contém cinco textos sintéticos de 5.000 palavras cada para teste de volume. `tests/fixtures/imagens/` é ignorada pelo Git e não é lida pela suíte automatizada.
+- `tests/fixtures/pixel.png` é a fixture de imagem versionada usada pelo núcleo. Os testes de anexos e o smoke de UI também geram imagens sintéticas durante a execução; não usam a pasta local ignorada de imagens.
 - O cenário hipotético de 40 MB excede os limites implementados; não é requisito atual nem capacidade validada. Um milhão de palavras é coberto como cenário experimental, sem compromisso de capacidade de produto.
-- O teste de volume cifra e reabre os cinco textos (25.000 palavras) e as imagens encontradas em `tests/fixtures/imagens/`; quando a pasta está vazia, usa `pixel.png` como fallback sintético. As imagens colocadas nessa pasta são ignoradas pelo Git para evitar versionar arquivos possivelmente pessoais.
-- Execução mais recente: `PYTHONPATH=src .venv/bin/python -m pytest -q -ra tests/test_vault.py` passou com **49 testes em 60,29 s, sem skips**. A suíte inclui agora a corrida determinística no destino de criação além da inspeção de tempfile em `session.save`; resultados de execuções anteriores (48 testes/94,91 s) são históricos.
+- O teste de volume cifra e reabre os cinco textos (25.000 palavras) e somente `pixel.png`; a pasta ignorada `tests/fixtures/imagens/` não participa da bateria.
+- Checkpoints históricos: 190 testes após Markdown/backup; 200 testes e smoke empacotado após anexos; depois, 207 testes antes da refatoração do calendário para callbacks. O código atual do calendário tem 9 testes focados passando, sem suíte completa ou smoke empacotado aprovados após a refatoração. Detalhes e limites estão na memória. `tests/test_vault.py` inclui regressões de cópia byte a byte, autenticação da restauração, concorrência, symlinks, FIFO e durabilidade incerta.
 - Escopo dessa verificação de privacidade: o teste sintético inspeciona o arquivo temporário imediatamente antes de `os.replace`, delega ao replace real e procura marcadores selecionados: senha sintética, chave em memória, título, corpo, nome de arquivo e os primeiros 32 bytes da imagem. A busca estática cobre apenas `src/caderno/vault/` e o benchmark: não há logging de conteúdo/segredos nem gravação de preferências/keyring; o benchmark imprime somente métricas resumidas. A senha só passa para derivação, chave/salt/snapshot ficam em memória e o temporário é o stream cifrado. Não é uma auditoria da UI ou da aplicação inteira.
-- A suíte anterior, com as duas imagens locais (133.863 bytes no total), passou com 14 testes em 15,36 s; teste focado de um milhão de palavras passou em 4,88 s. A bateria gera as 200 notas em memória, cifra e reabre com PyNaCl real e compara o documento e os anexos. Isso valida amostras sintéticas, não o cenário hipotético de 5 milhões de palavras.
+- A bateria de volume gera as 200 notas em memória, cifra e reabre com PyNaCl real e compara o documento e o anexo PNG sintético. Isso valida amostras de teste, não o cenário hipotético de 5 milhões de palavras.
 - `compileall` e `git diff --check` passaram após as mudanças de schema.
 - A leitura acumula plaintext em memória até autenticar o stream completo, sob limites provisórios CPV1.
 - O teste de um milhão de palavras usa manifesto de até 8 MiB; os limites gerais permanecem 10 MiB para plaintext e 14 MiB para o arquivo, com até 8 MiB agregados de anexos. A medição foi feita com `/usr/bin/time -l env PYTHONPATH=src .venv/bin/python -m pytest -q -ra tests/test_vault.py::test_crypto_backend_roundtrips_one_million_words` em macOS arm64/Python 3.13.7: pico residente do processo de **382.189.568 bytes (~364 MiB)** e `peak memory footprint` de **369.525.480 bytes (~352 MiB)**. Inclui Python, pytest, PyNaCl/libsodium e os dados do teste; não é perfil isolado do `.app`. O cenário de 40 MB continua fora do escopo.
@@ -111,9 +113,12 @@ A UI será integrada em fatias verticais na branch `feature/ui-vault-integration
 
 ## Pendências sinalizadas após o teste de um milhão
 
-- [x] Medir o pico de memória durante a criação e a abertura do cofre de um milhão de palavras neste ambiente; repetir com o `.app` empacotado quando ele existir.
+- [x] Medir o pico de memória durante a criação e a abertura do cofre de um milhão de palavras no runtime Python.
+- [ ] Repetir a medição do cenário de um milhão de palavras no runtime empacotado; o benchmark Argon2id já executado no bundle não cobre esse cenário de volume.
 - [x] Testar salvamento real de alterações e reabertura do arquivo salvo; revisão cética sem achados bloqueadores.
 - [x] Testar troca de senha real: senha nova abre o cofre, senha antiga é rejeitada e documento/anexos permanecem iguais.
+- [x] Testar exportação/restauração sintética: bytes idênticos, ausência de plaintext, senha antiga, destino existente, sessão stale, symlink, FIFO, corrupção/truncamento, durabilidade incerta e callbacks de UI.
+- [x] Exercitar exportação e restauração na janela Tk empacotada com perfil sintético restrito.
 - [x] Testar adulteração de ciphertext/salt autenticado, cabeçalho com perfil desconhecido, truncamento, ausência do marcador final e bytes extras em arquivo cifrado real.
 - [x] Medir Argon2id no Mac arm64 atual com script reproduzível.
 - [x] Medir Argon2id no runtime `.app` arm64 atual: em 2026-10-31, três amostras, mediana de 2,1689 s. O RSS de pico inclui o processo inteiro, não isola a alocação da KDF.

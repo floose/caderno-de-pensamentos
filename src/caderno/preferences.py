@@ -24,6 +24,11 @@ def _preferences_file() -> Path:
     return config_root / "Caderno de Pensamentos" / "preferences.json"
 
 
+def preferences_directory() -> Path:
+    """Retorna o diretório local de configuração do app, sem criar arquivos."""
+    return _preferences_file().parent
+
+
 def load_last_vault() -> Path | None:
     """Lê somente o caminho salvo; ignora preferências ausentes ou inválidas."""
     target = _preferences_file()

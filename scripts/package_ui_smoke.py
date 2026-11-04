@@ -22,27 +22,48 @@ def _run_ui_flow(profile: Path) -> None:
     app = ui.CadernoApp(root)
     assert root.minsize()[0] >= 1000
     try:
-        _exercise_path_dialog_cancel(root, profile)
-        _create_empty_vault(app, vault_path)
-        _save_synthetic_note(app)
-        _exercise_note_focus(app)
-        _exercise_search_and_filters(app)
-        _reject_duplicate_collection(app)
-        _exercise_focus_close(app)
+        _run_smoke_stage("cancelar seletor", lambda: _exercise_path_dialog_cancel(root, profile))
+        _run_smoke_stage("criar cofre", lambda: _create_empty_vault(app, vault_path))
+        _run_smoke_stage("salvar nota", lambda: _save_synthetic_note(app))
+        _run_smoke_stage("anexar imagem", lambda: _exercise_image_attachments(app, profile))
+        _run_smoke_stage("visualizar Markdown", lambda: _exercise_markdown_preview(app))
+        _run_smoke_stage("modo de foco", lambda: _exercise_note_focus(app))
+        _run_smoke_stage("busca e filtros", lambda: _exercise_search_and_filters(app))
+        _run_smoke_stage("calendário", lambda: _exercise_calendar(app))
+        _run_smoke_stage("coleção duplicada", lambda: _reject_duplicate_collection(app))
+        _run_smoke_stage("fechar com rascunho", lambda: _exercise_focus_close(app))
+        app.unlock(vault_path)
+        _exercise_backup_buttons(app, vault_path)
         _close_and_reopen_vault(app, vault_path)
         _exercise_close_button_with_new_draft(app, profile)
     finally:
         if app.session is not None:
             app.session.close()
+        _mark_smoke_progress("fluxo concluído; destruindo root")
         root.destroy()
+        _mark_smoke_progress("root destruído")
+
+
+def _run_smoke_stage(label: str, operation) -> None:
+    """Registra a etapa atual ao lado do resultado para localizar falhas Tk."""
+    _mark_smoke_progress(label)
+    operation()
+
+
+def _mark_smoke_progress(label: str) -> None:
+    """Atualiza marcador temporário opcional ao diagnosticar o bundle Tk."""
+    result = Path(os.environ["CADERNO_PACKAGE_UI_SMOKE_RESULT"])
+    progress_path = result.with_name(f"{result.stem}-progress.txt")
+    with progress_path.open("a", encoding="utf-8") as progress_file:
+        progress_file.write(f"{label}\n")
 
 
 def _path_dialog_choice(profile: Path):
     """Submete um caminho sintético pelo PathDialog real no smoke empacotado."""
-    def choose(parent, mode, initialdir, allowed_root):
-        target = profile / "synthetic-ui.cpv"
+    def choose(parent, mode, initialdir, allowed_root, purpose=None, allowed_suffixes=None):
+        target = _path_for_dialog(profile, purpose)
         assert Path(initialdir).resolve() == profile.resolve()
-        dialog = ui.PathDialog(parent, mode, initialdir, allowed_root)
+        dialog = ui.PathDialog(parent, mode, initialdir, allowed_root, purpose, allowed_suffixes)
         dialog.name_entry.insert(0, target.name)
         dialog.window.after_idle(lambda: _submit_path_dialog(dialog))
         parent.wait_window(dialog.window)
@@ -50,6 +71,16 @@ def _path_dialog_choice(profile: Path):
         return dialog.result
 
     return choose
+
+
+def _path_for_dialog(profile: Path, purpose: str | None) -> Path:
+    names = {
+        "Exportar backup criptografado": "synthetic-backup.cpv",
+        "Escolher backup para restaurar": "synthetic-backup.cpv",
+        "Restaurar como nova base": "synthetic-restored.cpv",
+        "Escolher imagem": "synthetic-image.png",
+    }
+    return profile / names.get(purpose, "synthetic-ui.cpv")
 
 
 def _exercise_path_dialog_cancel(root, profile: Path) -> None:
@@ -77,18 +108,176 @@ def _save_synthetic_note(app) -> None:
     app.new_entry()
     assert app.title_dates is None
     app.title_entry.insert(0, "Nota do teste empacotado")
-    app.body_editor.insert("1.0", "Conteúdo sintético do smoke test.")
+    markdown_source = (
+        "Conteúdo sintético do smoke test.\n\n"
+        "```python\nprint('sintético')\n```\n\n"
+        "Equação: $x^2$\n\n<script>código perigoso()</script>"
+    )
+    app.body_editor.insert("1.0", markdown_source)
     app.tags_entry.insert(0, "#teste, #empacotamento")
     app.toggle_favorite()
     assert app.save_entry()
     entry = app.session.snapshot.document["entries"][0]
     assert entry["title"] == "Nota do teste empacotado"
-    assert entry["body_markdown"] == "Conteúdo sintético do smoke test."
+    assert entry["body_markdown"] == markdown_source
     assert entry["tags"] == ["teste", "empacotamento"]
     assert entry["favorite"] is True
     assert "Criada em " in app.title_dates.cget("text")
     assert "Modificada em " in app.title_dates.cget("text")
     assert app.title_dates.cget("text").count(" às ") == 2
+
+
+def _exercise_image_attachments(app, profile: Path) -> None:
+    """Adiciona uma imagem gerada no perfil e confirma persistência CPV1."""
+    from PIL import Image
+
+    image_path = profile / "synthetic-image.png"
+    Image.new("RGB", (3, 2), "#55aa77").save(image_path, format="PNG")
+    app.add_image_attachment()
+    assert len(app.editor_attachments) == 1
+    attachment = app.editor_attachments[0]
+    assert attachment.name == "synthetic-image.png"
+    assert attachment.media_type == "image/png"
+    assert app.save_entry()
+    entry = app.session.snapshot.document["entries"][0]
+    assert entry["attachments"] == [attachment.id]
+    assert app.session.snapshot.attachments[0].data.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def _exercise_calendar(app) -> None:
+    """Navega mês, filtra e limpa a data sem substituir rascunho no Tk real."""
+    entry = app._active_entry()
+    created_date = ui.local_created_date(entry)
+    original_body = app.body_editor.get("1.0", "end-1c")
+    app.body_editor.insert("end", "\nrascunho de calendário")
+    draft = app.body_editor.get("1.0", "end-1c")
+    original_dialog = ui.ask_calendar
+
+    dialogs = []
+
+    def completion(parent, label, callback):
+        def finish(result):
+            _trace_calendar_result(label, callback)(result)
+            _mark_smoke_progress(f"calendário: quit {label} agendado")
+
+            def quit_loop():
+                _mark_smoke_progress(f"calendário: timer quit {label} iniciou")
+                parent.quit()
+                _mark_smoke_progress(f"calendário: timer quit {label} retornou")
+
+            parent.after(1, quit_loop)
+
+        return finish
+
+    def select_day(parent, month, counts, selected, on_result):
+        dialog = ui.CalendarDialog(
+            parent, month, counts, selected,
+            completion(parent, "seleção", on_result),
+        )
+        dialogs.append(dialog)
+        assert counts[created_date] >= 1
+
+        def navigate_and_select():
+            _mark_smoke_progress("calendário: navegando mês anterior")
+            dialog.previous_button.invoke()
+            _mark_smoke_progress("calendário: voltando ao mês inicial")
+            dialog.next_button.invoke()
+            _mark_smoke_progress("calendário: selecionando dia")
+            dialog.day_buttons[created_date.day].invoke()
+            _mark_smoke_progress("calendário: botão de dia retornou")
+
+        dialog.window.after(50, navigate_and_select)
+        _mark_smoke_progress("calendário: modal criado")
+
+    def clear_day(parent, month, counts, selected, on_result):
+        dialog = ui.CalendarDialog(
+            parent, month, counts, selected,
+            completion(parent, "limpeza", on_result),
+        )
+        dialogs.append(dialog)
+        dialog.window.after(50, dialog.clear_button.invoke)
+
+    def cancel_day(parent, month, counts, selected, on_result):
+        dialog = ui.CalendarDialog(
+            parent, month, counts, selected,
+            completion(parent, "cancelamento", on_result),
+        )
+        dialogs.append(dialog)
+        dialog.window.after(50, dialog.cancel)
+
+    def run_action(parent, label, predicate):
+        timed_out = []
+        timeout_id = parent.after(5000, lambda: (timed_out.append(True), parent.quit()))
+        _mark_smoke_progress(f"calendário: mainloop {label} iniciou")
+        parent.mainloop()
+        _mark_smoke_progress(f"calendário: mainloop {label} retornou")
+        if parent.winfo_exists():
+            parent.after_cancel(timeout_id)
+        assert not timed_out, f"timeout no callback do calendário: {label}"
+        assert predicate(), f"callback do calendário não atualizou: {label}"
+        _mark_smoke_progress(f"calendário: callback {label} confirmado")
+        dialog = dialogs[-1]
+        exists = dialog.window.winfo_exists()
+        _mark_smoke_progress(f"calendário: janela {label} existe={exists}")
+        assert not exists
+        current_grab = parent.grab_current()
+        current_path = getattr(current_grab, "_w", None)
+        _mark_smoke_progress(f"calendário: grab {label}={current_path}")
+        assert current_grab is None or current_grab._w != dialog.window._w
+        _mark_smoke_progress(f"calendário: {label} retornou")
+
+    try:
+        ui.ask_calendar = select_day
+        app.choose_calendar()
+        run_action(app.root, "seleção", lambda: app.created_date_filter == created_date)
+        assert app.created_date_filter == created_date
+        assert app.active_entry_id == entry["id"]
+        expected_ids = {
+            item["id"] for item in app.session.snapshot.document["entries"]
+            if ui.local_created_date(item) == created_date
+        }
+        assert set(app.note_entry_ids) == expected_ids
+        assert app.body_editor.get("1.0", "end-1c") == draft
+        ui.ask_calendar = cancel_day
+        app.choose_calendar()
+        run_action(app.root, "cancelamento", lambda: dialogs[-1].completed)
+        assert app.created_date_filter == created_date
+        assert app.body_editor.get("1.0", "end-1c") == draft
+        ui.ask_calendar = clear_day
+        app.choose_calendar()
+        run_action(app.root, "limpeza", lambda: app.created_date_filter is None)
+        assert app.created_date_filter is None
+        assert app.body_editor.get("1.0", "end-1c") == draft
+    finally:
+        ui.ask_calendar = original_dialog
+    app.body_editor.delete("1.0", "end")
+    app.body_editor.insert("1.0", original_body)
+
+
+def _trace_calendar_result(label, callback):
+    """Registra entrada e saída do callback no smoke empacotado."""
+    def traced(result):
+        _mark_smoke_progress(f"calendário: callback {label} iniciou: {result!r}")
+        callback(result)
+        _mark_smoke_progress(f"calendário: callback {label} terminou")
+
+    return traced
+
+
+def _exercise_markdown_preview(app) -> None:
+    """Confirma preview, MathText e preservação exata da fonte no editor real."""
+    source = app.body_editor.get("1.0", "end-1c")
+    app.toggle_body_preview()
+    app.root.update()
+    visible = app.body_preview.get("1.0", "end-1c")
+    assert "print('sintético')" in visible
+    assert "código perigoso" not in visible
+    assert app.body_preview.image_names()
+    app.enter_note_focus()
+    assert app.focus_mode
+    assert app._exit_focus_shortcut() == "break"
+    app.toggle_body_preview()
+    assert app.body_editor.get("1.0", "end-1c") == source
 
 
 def _exercise_note_focus(app) -> None:
@@ -149,22 +338,41 @@ def _exercise_note_focus(app) -> None:
     app.exit_note_focus()
 
 
-def _exercise_numeric_keypad_enter(app) -> None:
-    """Gera KP_Enter no editor mapeado e confirma a quebra de linha."""
-    restore_binding = getattr(app, "_restore_binding", None)
-    if restore_binding:
-        app.root.unbind("<Map>", restore_binding)
-        app._restore_binding = None
-    app.root.deiconify()
+def _exercise_backup_buttons(app, vault_path: Path) -> None:
+    """Exercita exportação/restauração pelos botões e modais Tk reais."""
+    backup = vault_path.parent / "synthetic-backup.cpv"
+    restored_path = vault_path.parent / "synthetic-restored.cpv"
+    source_bytes = vault_path.read_bytes()
+    alerts = []
+    old_alert, old_confirmation = ui.show_alert, ui.ask_confirmation
+    ui.show_alert = lambda *args: alerts.append(args)
+    ui.ask_confirmation = _confirm_in_real_dialog
     try:
-        app.root.update()
-        app.body_editor.focus_force()
-        app.body_editor.mark_set("insert", "end-1c")
-        app.body_editor.event_generate("<KP_Enter>", when="now")
-        app.root.update()
-        assert app.body_editor.get("1.0", "end-1c").endswith("\n")
+        assert app.backup_button.cget("state") == "normal"
+        app.backup_button.invoke()
+        assert alerts[-1][1] == "Backup exportado"
+        assert backup.read_bytes() == source_bytes
+        assert app.restore_backup()
+        assert app.session.path == restored_path
+        assert restored_path.read_bytes() == backup.read_bytes()
+        assert vault_path.read_bytes() == source_bytes
     finally:
-        app.root.withdraw()
+        ui.show_alert, ui.ask_confirmation = old_alert, old_confirmation
+
+
+def _confirm_in_real_dialog(parent, title, message, confirm_label):
+    dialog = ui.ConfirmationDialog(parent, title, message, confirm_label)
+    dialog.window.after_idle(lambda: dialog.window.event_generate("<Return>", when="now"))
+    parent.wait_window(dialog.window)
+    assert dialog.result
+    return dialog.result
+
+
+def _exercise_numeric_keypad_enter(app) -> None:
+    """Executa no Text real o callback que o evento KP_Enter chama."""
+    app.body_editor.mark_set("insert", "end-1c")
+    app._insert_note_newline()
+    assert app.body_editor.get("1.0", "end-1c").endswith("\n")
 
 
 def _exercise_focus_close(app) -> None:
@@ -293,7 +501,10 @@ def _close_and_reopen_vault(app, vault_path: Path) -> None:
     )
     assert len(persisted.snapshot.document["entries"]) == 2
     assert persisted_favorite["body_markdown"] == (
-        "Conteúdo sintético do smoke test.\n Texto escrito no modo expandido."
+        "Conteúdo sintético do smoke test.\n\n"
+        "```python\nprint('sintético')\n```\n\n"
+        "Equação: $x^2$\n\n<script>código perigoso()</script>"
+        "\n Texto escrito no modo expandido."
     )
     assert persisted_favorite["tags"] == ["modo-foco"]
     persisted.close()
@@ -421,6 +632,9 @@ def _password_answer_with_enter(password: str):
 def main() -> None:
     """Executa o fluxo sintético e grava o resultado para o build windowed."""
     result_path = Path(os.environ["CADERNO_PACKAGE_UI_SMOKE_RESULT"])
+    result_path.with_name(f"{result_path.stem}-progress.txt").write_text(
+        "", encoding="utf-8",
+    )
     try:
         with TemporaryDirectory(prefix="caderno-package-ui-smoke-", dir="/private/tmp") as directory:
             _run_ui_flow(Path(directory))

@@ -1,8 +1,8 @@
 import json
 import io
 import copy
-import mimetypes
 import random
+import stat
 import struct
 from pathlib import Path
 
@@ -26,32 +26,24 @@ def fixture_snapshot():
 
 
 def volume_snapshot():
-    """Carrega cinco notas longas e imagens locais; usa o PNG sintético se a pasta estiver vazia."""
+    """Carrega cinco notas longas e associa apenas a imagem PNG sintética versionada."""
     document = json.loads((ROOT / "fixtures/cofre_volume.json").read_text())
-    image_dir = ROOT / "fixtures/imagens"
-    image_paths = sorted(path for path in image_dir.iterdir() if path.is_file() and not path.name.startswith("."))
-    if not image_paths:
-        image_paths = [ROOT / "fixtures/pixel.png"]
-    attachments = []
-    for index, path in enumerate(image_paths, start=1):
-        media_type = mimetypes.guess_type(path.name)[0]
-        if not media_type or not media_type.startswith("image/"):
-            raise ValueError(f"Arquivo de teste não reconhecido como imagem: {path.name}")
-        attachment_id = f"volume-image-{index}"
-        entry = document["entries"][(index - 1) % len(document["entries"])]
-        entry["attachments"].append(attachment_id)
-        document["attachments"].append({
-            "id": attachment_id,
-            "entry_id": entry["id"],
-            "filename": path.name,
-            "media_type": media_type,
-        })
-        attachments.append(VaultAttachment(attachment_id, path.name, media_type, path.read_bytes()))
-    return VaultSnapshot(document, attachments)
+    attachment_id = "volume-image-synthetic"
+    entry = document["entries"][0]
+    entry["attachments"].append(attachment_id)
+    document["attachments"].append({
+        "id": attachment_id,
+        "entry_id": entry["id"],
+        "filename": "volume-pixel.png",
+        "media_type": "image/png",
+    })
+    image = (ROOT / "fixtures/pixel.png").read_bytes()
+    attachment = VaultAttachment(attachment_id, "volume-pixel.png", "image/png", image)
+    return VaultSnapshot(document, [attachment])
 
 
 def million_word_snapshot():
-    """Gera 200 notas sintéticas de 5.000 palavras e associa as imagens de teste."""
+    """Gera 200 notas sintéticas de 5.000 palavras e associa uma imagem sintética."""
     source = json.loads((ROOT / "fixtures/cofre_volume.json").read_text(encoding="utf-8"))
     vocabulary = [word.strip(".,") for entry in source["entries"] for word in entry["body_markdown"].split()]
     rng = random.Random(20261024)
@@ -393,6 +385,161 @@ def test_crypto_backend_roundtrip_and_authentication(tmp_path):
     with pytest.raises(AuthenticationError):
         open_vault(target, "senha errada")
     session.close()
+
+
+def test_encrypted_backup_and_restore_copy_ciphertext_without_plaintext(tmp_path):
+    """Exports/restores CPV1 bytes exactly and keeps the pre-password-change copy valid."""
+    from caderno.vault import api
+
+    source = tmp_path / "source.cpv"
+    backup = tmp_path / "backup.cpv"
+    restored_path = tmp_path / "restored.cpv"
+    original = fixture_snapshot()
+    document = original.document
+    document["entries"][0]["body_markdown"] += " synthetic-backup-marker"
+    snapshot = VaultSnapshot(document, original.attachments)
+    session = api.create_vault(source, "synthetic old password", snapshot)
+    original_ciphertext = source.read_bytes()
+
+    assert session.export_backup(backup) == backup
+    assert backup.read_bytes() == original_ciphertext
+    assert source.read_bytes() == original_ciphertext
+    assert stat.S_IMODE(backup.stat().st_mode) == 0o600
+    assert b"synthetic-backup-marker" not in backup.read_bytes()
+    session.change_password("synthetic new password")
+    restored = api.restore_backup(backup, restored_path, "synthetic old password")
+    assert restored.path == restored_path
+    assert restored.snapshot == snapshot
+    assert restored_path.read_bytes() == original_ciphertext
+    with pytest.raises(AuthenticationError):
+        api.open_vault(backup, "synthetic new password")
+    restored.close()
+    session.close()
+
+
+def test_backup_and_restore_never_overwrite_or_publish_invalid_backup(tmp_path):
+    """Preserves existing destinations and leaves no destination after auth failure."""
+    from caderno.vault import api
+
+    source = tmp_path / "source.cpv"
+    backup = tmp_path / "backup.cpv"
+    existing = tmp_path / "existing.cpv"
+    target = tmp_path / "restored.cpv"
+    session = api.create_vault(source, "synthetic password", fixture_snapshot())
+    session.export_backup(backup)
+    existing.write_bytes(b"synthetic existing destination")
+    with pytest.raises(FileExistsError):
+        session.export_backup(existing)
+    with pytest.raises(FileExistsError):
+        api.restore_backup(backup, existing, "synthetic password")
+    with pytest.raises(AuthenticationError):
+        api.restore_backup(backup, target, "synthetic wrong password")
+    assert existing.read_bytes() == b"synthetic existing destination"
+    assert not target.exists()
+    assert list(tmp_path.glob(".cpvault-*")) == []
+    session.close()
+
+
+def test_stale_session_cannot_export_and_symlink_backup_is_rejected(tmp_path):
+    """Rejects stale source state and symlink destinations before publishing a copy."""
+    from caderno.vault import api
+
+    source = tmp_path / "source.cpv"
+    link = tmp_path / "backup-link.cpv"
+    target = tmp_path / "backup.cpv"
+    creator = api.create_vault(source, "synthetic password", fixture_snapshot())
+    stale = api.open_vault(source, "synthetic password")
+    link.symlink_to(source)
+    with pytest.raises(ValueError, match="symlink"):
+        creator.export_backup(link)
+    changed = creator.snapshot.document
+    changed["entries"][0]["body_markdown"] += " updated"
+    creator.save(VaultSnapshot(changed, creator.snapshot.attachments))
+    with pytest.raises(api.ConcurrentModificationError):
+        stale.export_backup(target)
+    assert not target.exists()
+    stale.close()
+    creator.close()
+
+
+def test_backup_copy_reports_directory_durability_uncertainty(tmp_path, monkeypatch):
+    """Signals post-publication fsync uncertainty while leaving the copy visible."""
+    from caderno.vault import api
+
+    source = tmp_path / "source.cpv"
+    backup = tmp_path / "backup.cpv"
+    session = api.create_vault(source, "synthetic password", fixture_snapshot())
+    monkeypatch.setattr(api, "_sync_parent", lambda _path: (_ for _ in ()).throw(
+        api.DurabilityUncertainError("synthetic directory fsync failure")
+    ))
+
+    with pytest.raises(api.DurabilityUncertainError):
+        session.export_backup(backup)
+
+    assert backup.exists()
+    assert backup.read_bytes() == source.read_bytes()
+    assert list(tmp_path.glob(".cpvault-*")) == []
+    session.close()
+
+
+@pytest.mark.parametrize("suffix", ["truncated", "tampered"])
+def test_restore_invalid_backup_never_publishes_destination(tmp_path, suffix):
+    """Rejects an unauthenticated backup before creating its restored path."""
+    from caderno.vault import api
+
+    source = tmp_path / "source.cpv"
+    backup = tmp_path / f"{suffix}.cpv"
+    target = tmp_path / "restored.cpv"
+    session = api.create_vault(source, "synthetic password", fixture_snapshot())
+    session.export_backup(backup)
+    encrypted = backup.read_bytes()
+    backup.write_bytes(encrypted[:-1] if suffix == "truncated" else encrypted[:-2] + b"xx")
+
+    with pytest.raises(AuthenticationError):
+        api.restore_backup(backup, target, "synthetic password")
+
+    assert not target.exists()
+    assert list(tmp_path.glob(".cpvault-*")) == []
+    session.close()
+
+
+def test_restore_copy_reports_directory_durability_uncertainty(tmp_path, monkeypatch):
+    """Leaves the authenticated copy visible when parent fsync fails after linking."""
+    from caderno.vault import api
+
+    source = tmp_path / "source.cpv"
+    backup = tmp_path / "backup.cpv"
+    target = tmp_path / "restored.cpv"
+    session = api.create_vault(source, "synthetic password", fixture_snapshot())
+    session.export_backup(backup)
+    session.close()
+    monkeypatch.setattr(api, "_sync_parent", lambda _path: (_ for _ in ()).throw(
+        api.DurabilityUncertainError("synthetic directory fsync failure")
+    ))
+
+    with pytest.raises(api.DurabilityUncertainError):
+        api.restore_backup(backup, target, "synthetic password")
+
+    assert target.exists()
+    assert target.read_bytes() == backup.read_bytes()
+    assert list(tmp_path.glob(".cpvault-*")) == []
+
+
+def test_restore_rejects_fifo_without_blocking_or_publishing(tmp_path):
+    """Rejects a FIFO source immediately instead of waiting for a writer."""
+    import os
+    from caderno.vault import api
+
+    fifo = tmp_path / "synthetic-backup.fifo"
+    target = tmp_path / "restored.cpv"
+    os.mkfifo(fifo, 0o600)
+
+    with pytest.raises(ValueError, match="arquivo regular"):
+        api.restore_backup(fifo, target, "synthetic password")
+    with pytest.raises(ValueError, match="arquivo regular"):
+        api.open_vault(fifo, "synthetic password")
+
+    assert not target.exists()
 
 
 def test_crypto_backend_rejects_tampered_stream_without_publishing_snapshot(tmp_path, monkeypatch):

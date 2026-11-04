@@ -3,7 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from caderno.vault import VaultSnapshot, create_vault, open_vault
+from caderno.vault import VaultSnapshot, create_vault, open_vault, restore_backup
 from caderno.vault.model import AuthenticationError
 
 OLD_PASSWORD = "synthetic-package-smoke-password"
@@ -29,11 +29,14 @@ def main() -> None:
     """Cria, abre, edita, salva e reabre um cofre temporário com o backend empacotado."""
     with TemporaryDirectory(prefix="caderno-package-smoke-", dir="/private/tmp") as directory:
         path = Path(directory) / "synthetic.cpv"
+        backup = Path(directory) / "synthetic-backup.cpv"
+        restored_path = Path(directory) / "synthetic-restored.cpv"
         session = create_vault(path, OLD_PASSWORD, _snapshot("Criada"))
         session.close()
         session = open_vault(path, OLD_PASSWORD)
         assert session.snapshot.document["entries"][0]["title"] == "Criada"
         session.save(_snapshot("Editada"))
+        session.export_backup(backup)
         session.change_password(NEW_PASSWORD)
         session.close()
         try:
@@ -51,7 +54,11 @@ def main() -> None:
         session = open_vault(path, NEW_PASSWORD)
         assert session.snapshot.document["entries"][0]["title"] == "Editada"
         session.close()
-    print("Roundtrip CPV1, senha incorreta e troca de senha no runtime empacotado passaram.")
+        restored = restore_backup(backup, restored_path, OLD_PASSWORD)
+        assert restored.snapshot.document["entries"][0]["title"] == "Editada"
+        assert restored_path.read_bytes() == backup.read_bytes()
+        restored.close()
+    print("Roundtrip CPV1, troca de senha e backup/restauração passaram no runtime empacotado.")
 
 
 if __name__ == "__main__":

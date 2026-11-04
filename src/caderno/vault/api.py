@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import os
 import stat
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -32,11 +33,20 @@ def _canonical(path) -> Path:
 
 
 def _fingerprint(path: Path) -> bytes:
-    """Calcula o fingerprint usado para detectar gravações externas concorrentes."""
+    """Hasheia um arquivo regular sem bloquear ao encontrar FIFO/dispositivo."""
     digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(block)
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError("O cofre precisa ser um arquivo regular")
+        with os.fdopen(descriptor, "rb") as source:
+            descriptor = -1
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
     return digest.digest()
 
 
@@ -83,6 +93,34 @@ def _write_atomic(path: Path, snapshot: VaultSnapshot, salt: bytes, key: bytes, 
             os.close(descriptor)
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _copy_ciphertext_new(source: Path, target: Path) -> None:
+    """Copia ciphertext para destino novo, publicando somente após fsync do temporário."""
+    if target.exists():
+        raise FileExistsError(target)
+    descriptor, temporary = tempfile.mkstemp(prefix=".cpvault-", dir=target.parent)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with source.open("rb") as input_file, os.fdopen(descriptor, "wb") as output:
+            descriptor = -1
+            shutil.copyfileobj(input_file, output, length=1024 * 1024)
+            output.flush()
+            os.fsync(output.fileno())
+        os.link(temporary, target, follow_symlinks=False)
+        os.unlink(temporary)
+        _sync_parent(target)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def _remove_published_copy(path: Path) -> None:
+    """Remove uma cópia recém-publicada se a origem mudou durante a operação."""
+    path.unlink()
+    _sync_parent(path)
 
 
 def _sync_parent(path: Path):
@@ -136,6 +174,24 @@ class VaultSession:
         salt, key = new_key(new_password)
         self._store(self._snapshot, salt, key)
 
+    def export_backup(self, destination) -> Path:
+        """Exporta uma cópia CPV1 idêntica sem sobrescrever arquivos existentes."""
+        self._ensure_open()
+        target = _canonical(destination)
+        if target == self._path:
+            raise ValueError("O backup precisa ter um caminho diferente do cofre")
+        descriptor = _lock(self._path)
+        try:
+            if _fingerprint(self._path) != self._fingerprint:
+                raise ConcurrentModificationError("O cofre foi alterado por outra sessão")
+            _copy_ciphertext_new(self._path, target)
+            if _fingerprint(self._path) != self._fingerprint:
+                _remove_published_copy(target)
+                raise ConcurrentModificationError("O cofre mudou durante a cópia de segurança")
+            return target
+        finally:
+            os.close(descriptor)
+
     def _store(self, snapshot: VaultSnapshot, salt: bytes, key: bytes):
         """Serializa gravações, verifica concorrência e mantém estado pós-falha coerente."""
         self._ensure_open()
@@ -187,8 +243,32 @@ def open_vault(path, password: str) -> VaultSession:
     target = _canonical(path)
     descriptor = _lock(target)
     try:
+        original_fingerprint = _fingerprint(target)
         snapshot, key, salt = decrypt_file(str(target), password)
         fingerprint = _fingerprint(target)
+        if fingerprint != original_fingerprint:
+            raise ConcurrentModificationError("O cofre foi alterado durante a abertura")
         return VaultSession(target, salt, key, snapshot, fingerprint)
+    finally:
+        os.close(descriptor)
+
+
+def restore_backup(source, destination, password: str) -> VaultSession:
+    """Valida um backup e restaura os bytes CPV1 para um arquivo novo."""
+    backup = _canonical(source)
+    target = _canonical(destination)
+    if backup == target:
+        raise ValueError("O destino da restauração precisa ser um arquivo novo")
+    descriptor = _lock(backup)
+    try:
+        original_fingerprint = _fingerprint(backup)
+        snapshot, key, salt = decrypt_file(str(backup), password)
+        if _fingerprint(backup) != original_fingerprint:
+            raise ConcurrentModificationError("O backup mudou durante a validação")
+        _copy_ciphertext_new(backup, target)
+        if _fingerprint(backup) != original_fingerprint:
+            _remove_published_copy(target)
+            raise ConcurrentModificationError("O backup mudou durante a restauração")
+        return VaultSession(target, salt, key, snapshot, original_fingerprint)
     finally:
         os.close(descriptor)

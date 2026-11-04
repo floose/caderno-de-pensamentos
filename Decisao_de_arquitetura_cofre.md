@@ -1,12 +1,12 @@
 # Decisão de arquitetura do cofre — CPV1
 
-**Estado:** implementação inicial; sujeita a revisão do agente cético antes de ser considerada pronta.
+**Estado:** núcleo CPV1 implementado, testado com backend real e revisado pelo cético; a validação global do aplicativo para dados particulares continua pendente. Resultados e lacunas estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
 
 ## Decisão
 
 Usar PyNaCl 1.6.2 sobre libsodium para derivar uma chave com Argon2id v1.3 e cifrar o arquivo com `crypto_secretstream_xchacha20poly1305`. O arquivo usa um envelope CPV1 pequeno e versionado, com manifesto JSON e anexos binários no mesmo fluxo criptografado.
 
-OpenPGP v6 foi considerado por ser um padrão interoperável com Argon2 e AEAD em blocos. Não foi escolhido porque a aplicação precisaria integrar e empacotar uma implementação OpenPGP completa. PyNaCl oferece as APIs específicas necessárias e wheel macOS universal2; o `.app` arm64 ainda precisa de teste de empacotamento.
+OpenPGP v6 foi considerado por ser um padrão interoperável com Argon2 e AEAD em blocos. Não foi escolhido porque a aplicação precisaria integrar e empacotar uma implementação OpenPGP completa. PyNaCl oferece as APIs específicas necessárias e wheel macOS universal2; probes arm64 de empacotamento já passaram. A validação integrada da UI atual e a instalação limpa continuam pendentes.
 
 O módulo não implementa cifra, KDF, nonce ou MAC próprios. CPV1 define somente enquadramento, IDs, serialização e limites do formato da aplicação.
 
@@ -21,7 +21,7 @@ A pergunta sobre 5 milhões de palavras (estimativa de cerca de 40 MB de texto s
 - Argon2id v1.3 (libsodium `ALG_ARGON2ID13`).
 - `opslimit=3`, `memlimit=268435456` bytes, saída de 32 bytes e salt aleatório de 16 bytes.
 - O libsodium MODERATE usa 256 MiB e 3 passagens. Seu wrapper Argon2id usa paralelismo `p=1`; essa propriedade é parte do perfil CPV1. Não se usa `ALG_DEFAULT`, pois o valor pode mudar entre versões da biblioteca.
-- Medição inicial reproduzível no Mac arm64 disponível: `scripts/benchmark_argon2id.py --samples 5`, CPython 3.13.7/PyNaCl 1.6.2, mediana 2,1086 s (2,0965–2,1296 s). O RSS máximo do processo foi 289.931.264 bytes, com baseline de 21.233.664 bytes; a diferença (~256,2 MiB) aproxima o custo do perfil, mas `ru_maxrss` mede o processo inteiro, não a alocação isolada da KDF. Não altera o perfil nem prova adequação em Macs mais lentos; repetir no `.app` arm64 antes da distribuição. Os valores de KDF são lidos do cabeçalho, mas qualquer combinação fora da allowlist exata é rejeitada antes de derivar a chave.
+- Medição inicial reproduzível no Mac arm64 disponível: `scripts/benchmark_argon2id.py --samples 5`, CPython 3.13.7/PyNaCl 1.6.2, mediana 2,1086 s (2,0965–2,1296 s). O RSS máximo do processo foi 289.931.264 bytes, com baseline de 21.233.664 bytes; a diferença (~256,2 MiB) aproxima o custo do perfil, mas `ru_maxrss` mede o processo inteiro, não a alocação isolada da KDF. Não altera o perfil nem prova adequação em Macs mais lentos. O benchmark já foi repetido no runtime empacotado; medições e limitações estão no plano de desenvolvimento criptográfico. Os valores de KDF são lidos do cabeçalho, mas qualquer combinação fora da allowlist exata é rejeitada antes de derivar a chave.
 - Senha: Unicode NFC, UTF-8, sem remover espaços, máximo de 1.024 bytes após normalização. O aplicativo não persiste senha nem chave.
 
 ## Envelope binário CPV1
@@ -83,6 +83,8 @@ O pacote `caderno.vault` não importa Tkinter nem `caderno.ui`; não exibe diál
 - `session.snapshot -> VaultSnapshot`
 - `session.save(snapshot) -> None`
 - `session.change_password(new_password) -> None`
+- `session.export_backup(destination) -> Path`
+- `restore_backup(source, destination, password) -> VaultSession`
 - `session.close() -> None`
 
 `VaultSnapshot` é imutável: a fábrica serializa uma cópia do documento JSON e guarda anexos em tuple de objetos frozen, com bytes imutáveis. Alterar dicts/listas usados na criação não altera o snapshot; acessar o documento retorna uma cópia nova. O manifesto contém metadados dos anexos; `VaultAttachment` fornece ID, nome, MIME type e bytes binários.
@@ -100,6 +102,14 @@ Trocar senha cria salt, chave e stream header novos, e regrava o snapshot comple
 - Escrever o novo arquivo cifrado em temporário exclusivo no mesmo diretório, `flush` e `fsync` no arquivo, `os.replace`, e sincronizar o diretório quando suportado. Uma falha antes de `os.replace` preserva a base anterior.
 - Se `fsync` do diretório falhar após `os.replace`, a nova base já está visível, mas a persistência após falta de energia é incerta. Atualizar o fingerprint ao que está visível e levantar/retornar erro de durabilidade específico; não relatar que a base antiga permaneceu ativa.
 - O temporário contém somente bytes cifrados, com permissão `0600`. Nenhum plaintext é escrito em disco.
+
+## Backup e restauração CPV1 — v1
+
+- Exportar backup copia byte a byte o arquivo CPV1 atual. Não recriptografa, não altera salt, stream header, nonce ou ciphertext e não cria manifesto separado. O backup exige a senha que estava vigente quando aquela cópia foi criada; trocar a senha do cofre depois não atualiza backups anteriores.
+- A exportação adquire o lock do cofre e confere o fingerprint da sessão antes e depois da cópia. Grava em temporário exclusivo no diretório de destino, com permissão `0600`, `fsync` do arquivo e publicação por link exclusivo; nunca sobrescreve destino existente. Depois sincroniza o diretório. Alteração concorrente invalida a operação.
+- Restaurar autentica o stream CPV1 completo, confere `TAG_FINAL`, EOF e schema antes de publicar qualquer destino. Depois copia os bytes cifrados originais para um caminho novo e devolve uma sessão aberta para esse caminho. A API não sobrescreve um cofre ativo nem restaura sobre arquivo existente; após sucesso, a UI troca a sessão ativa para a cópia restaurada. Em durabilidade incerta, a UI mantém a sessão anterior e pede que a cópia visível seja aberta para validação.
+- Falha antes da publicação deixa o destino ausente e limpa o temporário. Falha no `fsync` do diretório depois da publicação levanta `DurabilityUncertainError`; o arquivo já pode estar visível. A UI orienta a validar a cópia abrindo-a pelo fluxo normal e mantém a sessão atual.
+- Restaurar uma cópia antiga reverte o conteúdo à revisão daquele backup. CPV1 não detecta rollback; essa limitação permanece explícita. Backup e restauração não mudam o schema nem as primitivas criptográficas.
 
 ## Garantias e limites
 
