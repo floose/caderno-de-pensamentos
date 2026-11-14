@@ -5,6 +5,10 @@
 
 Este é o roteiro de execução para o agente desenvolvedor e o agente cético. A especificação técnica única está em [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md). O plano cobre o armazenamento local de textos e imagens e a função que protege o arquivo inteiro com senha.
 
+## Auditoria posterior — 2026-11-04
+
+No baseline `47fa106`, a dupla desenvolvedor/cético (GPT 6.1 Sol High) executou a suíte completa: **209 testes passaram sem skips/xfails**, com backend real. Apesar disso, confirmou um defeito alto no núcleo: o escritor não verifica a soma de plaintext que o leitor limita a 10 MiB e pode substituir um arquivo válido por um cofre que não reabre. A coordenação repetiu a reprodução com texto e PNG sintéticos. As avaliações anteriores sem achados altos são registros históricos, superados por essa evidência. **Uso com dados particulares reprovado.** Relatório e próximos passos em [`REVISAO_SOL_HIGH.md`](REVISAO_SOL_HIGH.md).
+
 ## Resumo em linguagem simples
 
 O programa organiza textos e imagens num arquivo e usa uma biblioteca pronta para cifrar o conteúdo e detectar alterações. A UI já se comunica com o núcleo por sua fachada pública; falta concluir a validação do ciclo integrado no `.app` atual.
@@ -13,7 +17,7 @@ Isso ainda é um protótipo: PyNaCl 1.6.2 está instalado no ambiente do projeto
 
 **Estado atual:** o núcleo, o backup byte a byte e a restauração para arquivo novo foram testados no runtime Python e na build arm64 deste Mac. O probe empacotado exercita backup feito antes de troca de senha, senha antiga, destino novo e preservação dos bytes. Falhas de persistência no app, instalação limpa e auditoria completa de gravação em claro continuam gates antes de dados pessoais.
 
-**Nota da integração (2026-11-04):** este plano registra a validação do núcleo CPV1; não atesta o código mais recente da UI. Na branch `feature/ui-vault-integration`, o calendário foi implementado e os 9 testes focados passaram, mas o smoke empacotado ainda não foi concluído. A build principal e a suíte completa são anteriores a essa alteração; reconstruir e validar novamente antes de usar dados particulares.
+**Nota da integração (2026-11-04):** este plano registra a validação do núcleo CPV1; não atesta o código mais recente da UI. Na branch `feature/ui-vault-integration`, o calendário foi implementado, passaram os 9 testes focados e depois a suíte completa de 209 testes, mas o smoke empacotado ainda não foi concluído. A build principal é anterior a essa alteração; reconstruir e validar novamente antes de usar dados particulares.
 
 ## Critério de validação do núcleo
 
@@ -68,7 +72,7 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 ### 4. Revisão independente e correções
 
 - [x] O agente cético revisou os testes do núcleo, os deltas de schema, adulteração, persistência e benchmark; as correções foram reavaliadas.
-- [x] Achados e limites remanescentes foram registrados abaixo; não há achado crítico/alto aberto na revisão do núcleo no runtime atual.
+- [x] Achados e limites remanescentes foram registrados abaixo; não havia achado crítico/alto aberto naquele checkpoint; a auditoria posterior confirmou o defeito alto de limite total descrito acima.
 - [x] Revisar KDF e rejeição pré-derivação, autenticação de stream, marcadores de plaintext no temporário, schema e atomicidade. As verificações são testes de protótipo, não prova formal nem auditoria completa do aplicativo.
 - [ ] Concluir revisão global da integração UI + `.app`, dependências nativas e mensagens de erro. As features Markdown e backup/restauração foram revisadas separadamente pelo cético; aceite físico completo do app principal e instalação limpa seguem pendentes.
 
@@ -102,7 +106,7 @@ A UI já está integrada em fatias verticais na branch `feature/ui-vault-integra
 - `tests/fixtures/pixel.png` é a fixture de imagem versionada usada pelo núcleo. Os testes de anexos e o smoke de UI também geram imagens sintéticas durante a execução; não usam a pasta local ignorada de imagens.
 - O cenário hipotético de 40 MB excede os limites implementados; não é requisito atual nem capacidade validada. Um milhão de palavras é coberto como cenário experimental, sem compromisso de capacidade de produto.
 - O teste de volume cifra e reabre os cinco textos (25.000 palavras) e somente `pixel.png`; a pasta ignorada `tests/fixtures/imagens/` não participa da bateria.
-- Checkpoints históricos: 190 testes após Markdown/backup; 200 testes e smoke empacotado após anexos; depois, 207 testes antes da refatoração do calendário para callbacks. O código atual do calendário tem 9 testes focados passando, sem suíte completa ou smoke empacotado aprovados após a refatoração. Detalhes e limites estão na memória. `tests/test_vault.py` inclui regressões de cópia byte a byte, autenticação da restauração, concorrência, symlinks, FIFO e durabilidade incerta.
+- Checkpoints históricos: 190 testes após Markdown/backup; 200 testes e smoke empacotado após anexos; depois, 207 testes antes da refatoração do calendário para callbacks. A auditoria posterior passou a suíte completa de 209 testes, incluindo 9 de calendário, mas encontrou defeitos e lacunas apesar da suíte verde. O smoke empacotado permanece pendente. Detalhes e limites estão na memória. `tests/test_vault.py` inclui regressões de cópia byte a byte, autenticação da restauração, concorrência, symlinks, FIFO e durabilidade incerta.
 - Escopo dessa verificação de privacidade: o teste sintético inspeciona o arquivo temporário imediatamente antes de `os.replace`, delega ao replace real e procura marcadores selecionados: senha sintética, chave em memória, título, corpo, nome de arquivo e os primeiros 32 bytes da imagem. A busca estática cobre apenas `src/caderno/vault/` e o benchmark: não há logging de conteúdo/segredos nem gravação de preferências/keyring; o benchmark imprime somente métricas resumidas. A senha só passa para derivação, chave/salt/snapshot ficam em memória e o temporário é o stream cifrado. Não é uma auditoria da UI ou da aplicação inteira.
 - A bateria de volume gera as 200 notas em memória, cifra e reabre com PyNaCl real e compara o documento e o anexo PNG sintético. Isso valida amostras de teste, não o cenário hipotético de 5 milhões de palavras.
 - `compileall` e `git diff --check` passaram após as mudanças de schema.
@@ -126,7 +130,7 @@ A UI já está integrada em fatias verticais na branch `feature/ui-vault-integra
 
 ### Observações da revisão cética dos testes criptográficos e benchmark
 
-- Sem achados críticos/altos abertos no núcleo isolado. O teste com spy parametriza KDF, stream, flags, opslimit e memlimit inválidos, e confirma que `_derive` não é chamado antes da rejeição.
+- Registro da revisão anterior, superado quanto à ausência de achados altos pela auditoria Sol High: naquele checkpoint não havia achados críticos/altos abertos no núcleo isolado. O teste com spy parametriza KDF, stream, flags, opslimit e memlimit inválidos, e confirma que `_derive` não é chamado antes da rejeição.
 - `InvalidVaultError` também pode surgir durante a validação de plaintext já autenticado (schema/registros/limites), não apenas antes da KDF. Essa classe não é prova nem deve ser comunicada como senha válida. A UI deve exibir mensagem genérica de falha de abertura para `InvalidVaultError` e `AuthenticationError`; ambos impedem publicação do snapshot. `AuthenticationError` não diferencia senha errada, adulteração autenticada, truncamento ou bytes extras.
 - A revisão do benchmark não encontrou bloqueadores; comparações entre Macs devem incluir aquecimento e contexto térmico/energia. O script usa `resource` e é voltado a Unix/macOS.
 
