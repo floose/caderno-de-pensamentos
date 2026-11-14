@@ -168,7 +168,22 @@ Os registros abaixo descrevem checkpoints anteriores. O estado vigente está em 
 5. [x] Anexar e visualizar imagens pela UI. Calendário implementado no código; smoke empacotado ainda não validado após a mudança para callbacks.
 6. [x] Completar backup/restauração v1; seguem pendentes troca de senha na interface, acessibilidade e comportamento ao fechar o aplicativo.
 
-**Ponto de retomada:** a correção do achado alto CPV1 foi concluída e revisada. Quando solicitada, a próxima etapa deve tratar o orçamento MathText antes da rasterização, fortalecer a cobertura de eventos Tk e concluir o smoke antes de reconstruir e aceitar o app. Uso particular, instalação limpa e os gates globais continuam pendentes.
+**Ponto de retomada:** a correção do achado alto CPV1 foi concluída e revisada. A próxima entrega sugerida é limpar o ciclo de sessão, seguindo a sequência do MVP abaixo. A implementação dessa sequência ainda não foi iniciada; uso com dados particulares continua reprovado.
+
+### Sequência para MVP com dados reais
+
+Consenso com o cético em 2026-11-08. Escopo recomendado: uso individual, offline, em um Mac, arquivo local e CPV1 atual com até 10 MiB de plaintext. Preservar texto, organização, busca, imagens e backup; validar todos os fluxos oferecidos.
+
+1. **Limpar sessão:** remover referências a anexos, miniaturas, rótulos e fórmulas ao fechar ou efetivar troca de base. Cancelar troca mantém a sessão ativa e seu rascunho; não prometer zeroização física da memória.
+2. **Estabilizar Tk:** testar navegação/calendário, salvar/descartar/cancelar, erros de capacidade/gravação e fechamento por janela, menu e `⌘Q`. Usar estado real, testes que detectem perda de texto e roteiro na janela em `testar_ui.command`.
+3. **Validar recuperação:** provocar falhas de I/O e encerramento abrupto com cifra real. Deve restar versão anterior ou nova autenticável; criação pode ficar ausente antes de publicar. Resíduos devem ser cifrados, privados e nunca ativados automaticamente; o ensaio não comprova resistência a corte físico de energia.
+4. **Auditar gravações e dependências:** percorrer os fluxos com marcadores sintéticos e conferir destinos gerados, versões e bibliotecas nativas. Não gravar conteúdo em claro fora do cofre nem persistir senha/chave; caminho da última base e cache de fontes são metadados permitidos. Imagens originais e conteúdo copiado explicitamente não são protegidos pelo CPV1.
+5. **Validar a entrega:** suíte completa/revisão cética, build identificável e comprovação da correção no pacote, smoke do `.app`, ZIP/extração e abertura real fora do checkout. Cumprir instalação limpa sem dependências de desenvolvimento; conta nova, sozinha, não testa ausência de Python global.
+6. **Iniciar piloto:** somente após aceite, com dados reais recuperáveis, volume pequeno e backup cifrado restaurado em destino novo. Explicar limites, senha perdida e senhas de backups antigos.
+
+**Escolha ainda pendente do usuário:** recomendamos fórmulas como texto literal no MVP, preservando a fonte e tornando a rasterização inacessível por todas as rotas. Se mantiver renderização MathText, corrigir o orçamento antes da alocação é condição do piloto. Ocultar um botão não retira um caminho executável do escopo; cortes exigem aceitação do usuário.
+
+**Critério de liberação:** todos os fluxos oferecidos validados e nenhuma falha conhecida sem mitigação que comprometa confidencialidade, integridade, recuperação ou fechamento seguro nesse escopo. Ampliação de capacidade, nova arquitetura, sincronização, backup automático, colagem e distribuição ampla ficam para depois.
 
 ### Ponto único para testar a UI (macOS)
 
@@ -241,5 +256,5 @@ Legenda: ██ trabalho previsto; .. sem atividade prevista.
 - **Estado atual:** primeira versão restrita a Apple Silicon (`arm64`), macOS 14 Sonoma ou posterior, Tkinter e distribuição inicial para uso próprio/testes.
 - **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown é visualizado localmente sem alterar a fonte; o preview trata código e fórmulas MathText, bloqueia HTML ativo, não navega links e impõe limites ao conteúdo derivado. Exportação e restauração CPV1 estão integradas: a cópia não sobrescreve, restauração cria e ativa um arquivo novo, pede a senha do backup e preserva a base atual em falhas. A UI inclui imagens raster por arquivo como rascunhos, remove anexos dentro do mesmo snapshot cifrado e preserva anexos de outras notas; a colagem da área de transferência foi adiada para avaliação independente. O calendário está implementado como filtro callback-based por data local de criação, com 9 testes focados passando; o smoke empacotado não foi concluído e a última tentativa foi interrompida. Coleção, hashtags e favoritos são editáveis e persistidos, e o fechamento protege alterações pendentes inclusive nos metadados. O checkpoint de 200 testes teve smoke aprovado; a suíte posterior de 207 testes precedeu a refatoração do calendário para callbacks, a auditoria posterior passou 209 testes mas reprovou o uso privado por defeitos confirmados; a build arm64 e os probes CPV1/backup/Argon2id são anteriores à integração atual do calendário. O `.app` principal, aceite físico, ZIP/extração atual e instalação limpa continuam pendentes.
 - **Estado do cofre:** protótipo CPV1 isolado, testado com backend PyNaCl e fixtures sintéticas. Resultados e pendências atuais estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-- **Próximo marco:** retomar com participação do usuário; validar o smoke do calendário, rodar a suíte completa e reconstruir/aceitar o `.app` atualizado.
-- **Atualizado em:** 2026-11-04.
+- **Próximo marco:** limpar o ciclo de sessão e seguir a sequência do MVP com dados reais, quando solicitado; decidir a apresentação das fórmulas antes de liberar o piloto.
+- **Atualizado em:** 2026-11-14.

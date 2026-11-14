@@ -17,6 +17,14 @@ No baseline `47fa106`, a dupla desenvolvedor/cético (GPT 6.1 Sol High) executou
 - O candidato revisado passou **245 testes em 280,24 s**, sem skips/xfails, com PyNaCl real. Os módulos Python aplicados à fonte foram conferidos contra esse candidato; após aplicação, os **36 testes de capacidade passaram em 69,50 s** na fonte principal. `git diff --check`, sintaxe e limite de 50 linhas por função alterada passaram. Relatórios locais: `build/auditoria/cpv1-candidato-pytest.xml` e `cpv1-fonte-regressoes.xml` no mesmo diretório.
 - O cético concordou com a correção do achado alto específico. **Uso privado continua reprovado:** MathText, eventos Tk, smoke/build atuais, aceite físico e demais gates globais permanecem pendentes. Esta etapa não os valida.
 
+## Checagem e retomada do MVP — 2026-11-08
+
+A fonte atual passou **245 testes em 279,75 s**, sem skips/xfails, com PyNaCl real. O módulo extraído do `.app` existente ainda reproduz o defeito antigo de escrita/leitura; esse probe usou o backend instalado, não a janela/runtime completo do pacote. Confirmou-se também retenção de anexos/rótulos/cache matemático após Fechar base, em probe sem GUI; não houve demonstração de plaintext em disco ou exfiltração. Evidências locais em `build/auditoria/checagem-criterios-criptografia.md`.
+
+O consenso para o MVP está em [`Plano_do_projeto.md`](Plano_do_projeto.md#sequência-para-mvp-com-dados-reais): **limpar sessão → estabilizar Tk → validar recuperação → auditar gravações/dependências → validar pacote/instalação → piloto com backup restaurado**. Fórmulas literais são recomendação ainda pendente do usuário; manter rasterização exige orçamento pré-alocação. A próxima entrega sugerida é a limpeza da sessão. Uso particular continua reprovado até cumprir os critérios de liberação; esta atualização é documental.
+
+**Validação para os commits — 2026-11-14:** a suíte completa passou novamente com **245 testes em 280,84 s**, sem skips/xfails, com PyNaCl real, em cópia exata do índice preparado para o commit de correção. Código, 36 regressões e contrato foram validados juntos; memória e plano do MVP ficam em commit documental separado. Relatório local: `build/auditoria/commits-20261114-pytest.xml`. Essa validação não recompila nem aprova o `.app` existente.
+
 ## Resumo em linguagem simples
 
 O programa organiza textos e imagens num arquivo e usa uma biblioteca pronta para cifrar o conteúdo e detectar alterações. A UI já se comunica com o núcleo por sua fachada pública; falta concluir a validação do ciclo integrado no `.app` atual.
