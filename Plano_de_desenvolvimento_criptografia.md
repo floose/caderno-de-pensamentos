@@ -9,6 +9,14 @@ Este é o roteiro de execução para o agente desenvolvedor e o agente cético. 
 
 No baseline `47fa106`, a dupla desenvolvedor/cético (GPT 6.1 Sol High) executou a suíte completa: **209 testes passaram sem skips/xfails**, com backend real. Apesar disso, confirmou um defeito alto no núcleo: o escritor não verifica a soma de plaintext que o leitor limita a 10 MiB e pode substituir um arquivo válido por um cofre que não reabre. A coordenação repetiu a reprodução com texto e PNG sintéticos. As avaliações anteriores sem achados altos são registros históricos, superados por essa evidência. **Uso com dados particulares reprovado.** Relatório e próximos passos em [`REVISAO_SOL_HIGH.md`](REVISAO_SOL_HIGH.md).
 
+## Correção de capacidade CPV1 — 2026-11-08
+
+- O usuário autorizou a correção e confirmou não ter criado/salvado cofres com a versão local de 100 MB. O patch anterior foi preservado em `build/auditoria/`; os limites documentados de 10 MiB de plaintext, 14 MiB de arquivo e 8 MiB de manifesto/anexos agregados foram restaurados.
+- A preparação comum valida os bytes efetivamente serializados e o arquivo completo, incluindo frames e `TAG_FINAL`, antes de escrever. Excesso mantém arquivo, snapshot, fingerprint e material de chave anteriores; o parser limita os bytes originais, sem reserializar JSON. Formato, perfil KDF e UI permanecem iguais.
+- Três regressões falharam como esperado no pacote isolado do baseline `47fa106`. `tests/test_vault_capacity.py` acrescenta 36 casos: reprodução com texto + PNG, fronteiras ±1 byte, UTF-8/escapes, limites de anexos, frames, preservação/retry, troca de senha e backup/restauração.
+- O candidato revisado passou **245 testes em 280,24 s**, sem skips/xfails, com PyNaCl real. Os módulos Python aplicados à fonte foram conferidos contra esse candidato; após aplicação, os **36 testes de capacidade passaram em 69,50 s** na fonte principal. `git diff --check`, sintaxe e limite de 50 linhas por função alterada passaram. Relatórios locais: `build/auditoria/cpv1-candidato-pytest.xml` e `cpv1-fonte-regressoes.xml` no mesmo diretório.
+- O cético concordou com a correção do achado alto específico. **Uso privado continua reprovado:** MathText, eventos Tk, smoke/build atuais, aceite físico e demais gates globais permanecem pendentes. Esta etapa não os valida.
+
 ## Resumo em linguagem simples
 
 O programa organiza textos e imagens num arquivo e usa uma biblioteca pronta para cifrar o conteúdo e detectar alterações. A UI já se comunica com o núcleo por sua fachada pública; falta concluir a validação do ciclo integrado no `.app` atual.
@@ -25,7 +33,7 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 
 ## Limites de trabalho
 
-- O limite original da etapa isolada era `src/caderno/vault/` e seus testes na branch `feature/vault-encryption`. A integração de UI foi autorizada posteriormente na branch `feature/ui-vault-integration`; o núcleo continua independente de Tkinter. O desenvolvimento está pausado a pedido do usuário, conforme a memória do projeto.
+- O limite original da etapa isolada era `src/caderno/vault/` e seus testes na branch `feature/vault-encryption`. A integração de UI foi autorizada posteriormente na branch `feature/ui-vault-integration`; o núcleo continua independente de Tkinter. A correção de capacidade foi autorizada e concluída; a memória do projeto registra o escopo e as próximas etapas.
 - Manter a API independente da interface: `create_vault`, `open_vault` e `VaultSession`.
 - Usar apenas conteúdo sintético de `tests/fixtures/`; nunca adicionar dados pessoais, senha, chave, plaintext de usuário ou cofre descriptografado ao repositório.
 - Não implementar primitivas criptográficas próprias; mudanças de formato ou parâmetros devem ser registradas e criticadas antes de codificar.

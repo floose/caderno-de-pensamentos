@@ -8,6 +8,8 @@ Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), 
 
 Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte passou com **209 testes, sem skips/xfails**, mas o parecer é **reprovado para dados particulares**: foi reproduzido salvamento bem-sucedido de um cofre que não reabre por divergência de limites totais, além de alocação MathText anterior à guarda de pixels. O smoke fonte atingiu timeout com diálogos aninhados; o filtro isolado preservou o rascunho. Ver [`REVISAO_SOL_HIGH.md`](REVISAO_SOL_HIGH.md).
 
+**Atualização CPV1 — 2026-11-08:** a correção autorizada do limite de escrita/leitura foi aplicada nos limites documentados e aprovada pelo cético. O candidato passou 245 testes; os arquivos aplicados à fonte são idênticos e suas 36 regressões de capacidade passaram novamente na fonte principal. Detalhes em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md). MathText, eventos Tk e validação do `.app` continuam pendentes; o parecer global para uso particular permanece reprovado.
+
 ## Decisões já tomadas
 
 - [x] Priorizar uma base criptografada em arquivo, em vez de depender do armazenamento do navegador.
@@ -166,7 +168,7 @@ Os registros abaixo descrevem checkpoints anteriores. O estado vigente está em 
 5. [x] Anexar e visualizar imagens pela UI. Calendário implementado no código; smoke empacotado ainda não validado após a mudança para callbacks.
 6. [x] Completar backup/restauração v1; seguem pendentes troca de senha na interface, acessibilidade e comportamento ao fechar o aplicativo.
 
-**Ponto de retomada:** a auditoria foi concluída no baseline `47fa106` e reprovou o uso particular. Priorizar a correção do limite de escrita/leitura, depois MathText e eventos Tk, com regressões e smoke antes de reconstruir o app. Instalação limpa e os gates de segurança continuam pendentes.
+**Ponto de retomada:** a correção do achado alto CPV1 foi concluída e revisada. Quando solicitada, a próxima etapa deve tratar o orçamento MathText antes da rasterização, fortalecer a cobertura de eventos Tk e concluir o smoke antes de reconstruir e aceitar o app. Uso particular, instalação limpa e os gates globais continuam pendentes.
 
 ### Ponto único para testar a UI (macOS)
 

@@ -2,6 +2,8 @@
 
 **Estado:** núcleo CPV1 implementado, testado com backend real e revisado pelo cético; a validação global do aplicativo para dados particulares continua pendente. Resultados e lacunas estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
 
+**Auditoria posterior (2026-11-04):** a suíte de 209 testes passou, mas o escritor daquele baseline não aplicava o limite total de plaintext exigido pelo leitor. Ver [`REVISAO_SOL_HIGH.md`](REVISAO_SOL_HIGH.md). **Correção aplicada em 2026-11-08:** a escrita valida os registros e frames completos antes de emitir bytes, mantendo os limites documentados. Evidências e limitações em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md); a aprovação global para uso privado continua pendente.
+
 ## Decisão
 
 Usar PyNaCl 1.6.2 sobre libsodium para derivar uma chave com Argon2id v1.3 e cifrar o arquivo com `crypto_secretstream_xchacha20poly1305`. O arquivo usa um envelope CPV1 pequeno e versionado, com manifesto JSON e anexos binários no mesmo fluxo criptografado.
@@ -95,6 +97,7 @@ Trocar senha cria salt, chave e stream header novos, e regrava o snapshot comple
 
 ## Salvamento, concorrência e durabilidade
 
+- Antes de cifrar, preparar o manifesto uma única vez e validar anexos, tamanho de plaintext e tamanho cifrado. Contar o manifesto em UTF-8 com escaping JSON, seus 5 bytes de enquadramento, cabeçalhos/IDs UTF-8 e payloads dos anexos. O arquivo inclui cabeçalho CPV1, frames de dados e um frame final vazio, cada frame com comprimento e overhead autenticado. Excesso levanta `CapacityExceededError` (em `caderno.vault.model`), com motivo `manifest`, `plaintext`, `file` ou `attachment`, sem publicar o novo arquivo. O leitor mede o plaintext original, sem reserializar JSON para aplicar o limite.
 - Cada sessão guarda SHA-256 do arquivo completo aberto ou salvo. Esse fingerprint é uma referência de concorrência, não uma proteção criptográfica adicional.
 - Antes de salvar, adquirir um lock advisory por caminho e comparar o fingerprint atual com o esperado. Uma sessão/processo obsoleto recebe `ConcurrentModificationError` e não sobrescreve revisão mais recente.
 - O lock fica num diretório privado por UID sob `tempfile.gettempdir()`, nomeado por hash do caminho normalizado (sem caminho em claro). O aplicativo valida dono/permissões e abre diretório e lock com `O_NOFOLLOW`/`dir_fd`; `flock` serializa escritores cooperantes no mesmo usuário/macOS.

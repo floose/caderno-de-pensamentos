@@ -53,6 +53,25 @@ class VaultError(Exception):
     """Base exception for vault operations."""
 
 
+class CapacityExceededError(VaultError, ValueError):
+    """Recusa capacidade excedida sem publicar uma gravação.
+
+    ``reason`` distingue manifesto, plaintext, arquivo cifrado e anexos. A mensagem não contém conteúdo do cofre, caminhos ou segredos.
+    """
+
+    def __init__(self, reason: str):
+        messages = {
+            "manifest": "O manifesto do cofre excede o limite permitido.",
+            "attachment": "Os anexos excedem os limites permitidos.",
+            "plaintext": "O conteúdo serializado do cofre excede o limite permitido.",
+            "file": "O arquivo cifrado do cofre excede o limite permitido.",
+        }
+        if reason not in messages:
+            raise ValueError("Motivo de capacidade desconhecido")
+        self.reason = reason
+        super().__init__(messages[reason])
+
+
 class InvalidVaultError(VaultError):
     """O arquivo ou seu conteúdo não corresponde a uma estrutura CPV1 válida."""
     pass
