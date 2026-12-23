@@ -10,6 +10,8 @@ Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), 
 
 **Prioridade da próxima etapa, definida em 2026-12-23.** A candidata `mvp-transparent-20261223`, consolidada no commit `3afabb1`, passou 294 testes e os ensaios automatizados da fonte e do aplicativo empacotado. O checkpoint anterior de 292 testes está documentado no [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md). A assinatura ad hoc atual não contém o entitlement `com.apple.security.app-sandbox`. A auditoria Python tem cobertura parcial. O usuário decidiu prosseguir sem máquina virtual e priorizar dois critérios obrigatórios antes da liberação para dados pessoais: ausência de vazamentos de memória detectáveis e contenção efetiva pelo App Sandbox.
 
+**Decisão de fechamento do MVP:** manter o CPV1 e a política de senha vigente. Concentrar a implementação na integração do App Sandbox, preservar a rotina de robustez e realizar uma auditoria técnica do código criptográfico gerado com IA por dois agentes, um auditor técnico e um cético. Somente achados concretos da auditoria justificam novas correções criptográficas. Ajustes estéticos da UI e demais melhorias opcionais ficam para depois do MVP. A revisão preliminar de 2026-12-23 aprovou 20 testes criptográficos, cinco de liberação de sessão e o ensaio adicional de renovação do cabeçalho secretstream em 20 salvamentos.
+
 ### Requisito de integridade
 
 Caderno de Pensamentos, bibliotecas nativas carregadas e subprocessos devem preservar arquivos e bibliotecas nativos do macOS, configurações do sistema, arquivos de outros aplicativos e o próprio bundle durante a execução. Leituras e carregamento de bibliotecas necessários ao funcionamento são permitidos. A proteção abrange criação, gravação, truncamento, exclusão, substituição, links, permissões e atributos. Restringir as escritas aos cofres e destinos de backup/restauração explicitamente autorizados, às preferências próprias e aos temporários/locks privados necessários. Imagens importadas são fontes de leitura. Manter a execução offline e sem privilégios administrativos, sem Full Disk Access ou exceções amplas de acesso ao sistema.
@@ -20,12 +22,14 @@ Caderno de Pensamentos, bibliotecas nativas carregadas e subprocessos devem pres
 |---|---|
 | Memory leaks | Nenhum vazamento detectado ou crescimento persistente de memória nos cenários definidos, após aquecimento e fechamento de cofres. Liberação de referências, widgets, imagens, descritores e processos próprios. Medir a tendência e o pico, com limites calibrados pelas medições e pelos recursos do Mac. A aprovação é restrita à cobertura dos ensaios, sem alegação absoluta de ausência de vazamentos. |
 | App Sandbox | Contenção efetiva imposta pelo macOS, incluindo bibliotecas nativas e subprocessos. Zero modificações indevidas e zero tentativas inesperadas de escrita fora dos destinos autorizados. As tentativas deliberadas realizadas pelos testes devem ser recusadas e os arquivos sintéticos devem conservar sua integridade. |
+| Auditoria criptográfica | Dois pareceres independentes sobre a implementação CPV1 em relação à especificação, aos contratos das bibliotecas e aos testes com backend real. Achados críticos/altos confirmados devem ser resolvidos e revalidados. Documentar limitações e demais achados com prioridade proporcional ao uso pessoal. |
 
 ### Sequência de implementação e validação
 
 1. **Prova de conceito do App Sandbox**
 
    - [ ] Preparar uma build experimental separada da candidata vigente com `com.apple.security.app-sandbox=true`, permissões mínimas, container de dados próprio e assinatura verificável. Confirmar a restrição efetiva pelo entitlement e pelo Monitor de Atividade. Executar com SIP ativo e como usuário comum. Inicialmente usar somente cofres sintéticos no container. Confirmar funcionamento de Python, Tcl/Tk, Pillow e PyNaCl, abertura/fechamento de janela e de cofre.
+   - [x] Primeira prova de conceito executada em 2026-12-23. Bundle separado `CadernoSandboxProbe.app` assinado ad hoc com entitlement único, assinatura profunda validada, SIP ativo e home do container confirmado. Smoke empacotado Tk/Pillow/CPV1 aprovado e janela encerrada. Uma abertura nativa para escrita em alvo sintético externo foi recusada com `EPERM`; os bytes e permissões do alvo permaneceram iguais. Seis testes dos controles da prova aprovados. Roteiro reproduzível na memória. Conferência visual no Monitor de Atividade e aplicação ao bundle principal pendentes.
 
 2. **Comprovar o bloqueio de modificações indevidas**
 
@@ -47,11 +51,15 @@ Caderno de Pensamentos, bibliotecas nativas carregadas e subprocessos devem pres
 
    - [ ] Auditar versões e vulnerabilidades das dependências Python/nativas. Reexecutar regressões CPV1 com backend real e a suíte completa de 294 casos como baseline, acrescentando as novas regressões, e `testar_ui.command` para todos os fluxos afetados. Reconstruir e conferir manifesto, assinatura/entitlements, GUI empacotada e ZIP/extração. Realizar aceite físico e verificar independência das dependências globais de desenvolvimento, documentando os limites da validação no Mac atual sem VM.
 
-6. **Revisão e relatório de segurança**
+6. **Auditoria criptográfica por dois agentes**
 
-   - [ ] Aplicar revisão independente pelo cético e produzir relatório de resultados, falhas, limites e ações corretivas, com parecer explícito sobre memory leaks e App Sandbox. Registrar qualquer falha e continuar trabalho recuperável. Parar e consultar o usuário diante de achado grave que exija decisão. Preparar nova candidata MVP local. Liberar dados particulares somente após os dois critérios e demais condições de aceite do projeto cumpridos.
+   - [ ] Aplicar a auditoria prevista em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md#auditoria-criptográfica-para-fechamento-do-mvp) sobre a mesma versão do código, com análise independente de um auditor técnico e um agente cético. Reutilizar os testes existentes e acrescentar regressões quando um achado concreto justificar.
 
-Fontes técnicas para a próxima etapa: [App Sandbox](https://developer.apple.com/documentation/security/protecting-user-data-with-app-sandbox), [acesso a arquivos no App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), [System Integrity Protection](https://support.apple.com/en-us/102149), [monitoramento de I/O](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/MinimizingIO.html) e [análise de memória](https://developer.apple.com/videos/play/wwdc2024/10173/). As tarefas acima registram o próximo trabalho e ainda não foram implementadas.
+7. **Fechamento do MVP**
+
+   - [ ] Consolidar o relatório dos dois agentes e as evidências de memory leaks, App Sandbox, regressões e validação do pacote principal. Registrar qualquer falha e continuar trabalho recuperável. Parar e consultar o usuário diante de achado grave que exija decisão. Preparar o MVP local com App Sandbox ativo. Liberar dados particulares após os critérios de aprovação e condições de aceite vigentes. Retomar o trabalho estético da UI posteriormente.
+
+Fontes técnicas para a próxima etapa: [App Sandbox](https://developer.apple.com/documentation/security/protecting-user-data-with-app-sandbox), [acesso a arquivos no App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), [System Integrity Protection](https://support.apple.com/en-us/102149), [monitoramento de I/O](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/MinimizingIO.html) e [análise de memória](https://developer.apple.com/videos/play/wwdc2024/10173/). A primeira prova passou; as demais condições de aprovação permanecem pendentes.
 
 ## Resultado histórico da auditoria — 2026-11-04
 
@@ -310,7 +318,7 @@ A prova mínima do `.app` arm64, com Tkinter e PyNaCl, foi realizada em paralelo
 
 **Processo de revisão utilizado nas fatias:**
 
-O desenvolvimento está pausado a pedido do usuário. A descrição abaixo não autoriza retomada autônoma ou novas delegações durante a pausa.
+Este processo registra as fatias históricas da UI. A prioridade vigente é o fechamento do MVP com App Sandbox e a auditoria de dois agentes. O desenvolvimento visual será retomado após esse marco, mediante solicitação do usuário.
 
 - O agente de design descreve o fluxo, estados vazios/carregando/erro, protótipo visual e critérios de aceite.
 - O agente técnico de UI propõe os testes automatizados antes da implementação, cobrindo a regra ou fluxo e as falhas relevantes com fixtures sintéticas.
@@ -324,5 +332,5 @@ O desenvolvimento está pausado a pedido do usuário. A descrição abaixo não 
 - **Estado atual:** primeira versão restrita a Apple Silicon (`arm64`), macOS 14 Sonoma ou posterior, Tkinter e distribuição inicial para uso próprio/testes.
 - **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown é visualizado localmente sem alterar a fonte; o preview trata código e preserva fórmulas como texto literal, bloqueia HTML ativo, não navega links e impõe limites ao conteúdo derivado. Exportação e restauração CPV1 estão integradas: a cópia não sobrescreve, restauração cria e ativa um arquivo novo, pede a senha do backup e preserva a base atual em falhas. A UI inclui imagens raster por arquivo como rascunhos, remove anexos dentro do mesmo snapshot cifrado e preserva anexos de outras notas; a colagem da área de transferência foi adiada para avaliação independente. O calendário está implementado como filtro callback-based por data local de criação. Coleção, hashtags e favoritos são editáveis e persistidos. Os ensaios automatizados integrados da fonte e do pacote candidato de 2026-12-22 passaram. A suíte final passou 292 testes. Aceite físico e instalação limpa permanecem pendentes.
 - **Estado do cofre:** protótipo CPV1 isolado, testado com backend PyNaCl e fixtures sintéticas. Resultados e pendências atuais estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-- **Próximo marco:** executar a sequência do TODO de integridade de segurança e impacto no macOS. Comprovar a contenção pelo App Sandbox e o bloqueio por chamadas nativas, integrar as funcionalidades, testar vazamentos de memória e concluir regressões, auditoria, revisão independente e aceite antes de dados particulares.
+- **Próximo marco:** concluir a integração do App Sandbox ao aplicativo principal, validar contenção, memória e regressões, realizar a auditoria criptográfica com dois agentes e fechar o MVP. Ajustes estéticos da UI seguem posteriormente.
 - **Atualizado em:** 2026-12-23.

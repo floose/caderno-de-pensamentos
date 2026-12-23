@@ -3,7 +3,26 @@
 **Branch de origem do núcleo:** `feature/vault-encryption`. **Branch atual de integração:** `feature/ui-vault-integration`.
 **Estado:** núcleo CPV1 e backup/restauração cifrados implementados; o backend real passou em round-trip com fixtures sintéticas e a UI na branch de integração usa sua fachada. Os probes PyInstaller arm64 passaram, incluindo troca de senha, cópia idêntica de ciphertext e restauração autenticada. Aceite físico completo do bundle principal, instalação limpa e outros gates de segurança continuam pendentes antes de dados pessoais.
 
-Este é o roteiro de execução para o agente desenvolvedor e o agente cético. A especificação técnica única está em [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md). O plano cobre o armazenamento local de textos e imagens e a função que protege o arquivo inteiro com senha. O checkpoint de 2026-12-22, com 292 testes aprovados, tem relatório próprio. A candidata vigente é `mvp-transparent-20261223` (commit `3afabb1`), com 294 testes aprovados. A próxima etapa, definida em 2026-12-23 para uso pessoal e publicação do código no GitHub, é o [TODO de integridade e impacto no macOS](Plano_do_projeto.md#todo--integridade-de-segurança-e-impacto-no-macos). Dois critérios precisam ser aprovados: contenção efetiva por App Sandbox e ausência de vazamentos de memória detectáveis nos ensaios definidos. A implementação e os testes de I/O nativo, memória e robustez devem preservar a arquitetura CPV1 e sua independência da interface.
+Este é o roteiro de execução do núcleo criptográfico e das suas revisões. A especificação técnica única está em [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md). O plano cobre o armazenamento local de textos e imagens e a função que protege o arquivo inteiro com senha. O checkpoint de 2026-12-22, com 292 testes aprovados, tem relatório próprio. A candidata vigente é `mvp-transparent-20261223` (commit `3afabb1`), com 294 testes aprovados. A próxima etapa, definida em 2026-12-23 para uso pessoal e publicação do código no GitHub, é o [TODO de integridade e impacto no macOS](Plano_do_projeto.md#todo--integridade-de-segurança-e-impacto-no-macos). O fechamento do MVP exige App Sandbox efetivo, ausência de vazamentos de memória detectáveis nos ensaios definidos e aprovação da auditoria criptográfica por dois agentes. A implementação e os testes de I/O nativo, memória e robustez devem preservar a arquitetura CPV1 e sua independência da interface.
+
+## Auditoria criptográfica para fechamento do MVP
+
+**Decisão de 2026-12-23:** o usuário considera a criptografia atual suficientemente robusta para uso pessoal. Manter CPV1, Argon2id, XChaCha20-Poly1305 secretstream, parâmetros da KDF, limites, compatibilidade e regras de senha vigentes. O trabalho criptográfico desta etapa consiste em verificar a implementação gerada com IA, identificar defeitos concretos e resolver os achados relevantes. O foco da implementação do MVP é a integração do App Sandbox. Ajustes estéticos da UI ficam para depois do fechamento.
+
+### Evidência preliminar
+
+- 20 testes selecionados de `tests/test_vault.py` passaram em 173,32 s, com 44 outros casos desmarcados. Cinco testes de `tests/test_ui_session_cleanup.py` passaram em 25,48 s. Os testes utilizaram PyNaCl real.
+- Ensaio sintético adicional confirmou salt distinto para dois cofres criados, manutenção do salt e renovação do cabeçalho secretstream em 20 salvamentos consecutivos, renovação de ambos na troca de senha e reabertura autenticada.
+- Confirmados o cabeçalho CPV1 versionado de 65 bytes, Argon2id com memória de 256 MiB e três passagens, paralelismo 1, salt de 16 bytes e chave de 32 bytes. A autenticação, o marcador final e o EOF são verificados antes de publicar o snapshot. O processo de salvamento grava frames cifrados e os backups copiam ciphertext. A revisão não reproduziu defeito criptográfico crítico. Liberar referências da chave e do plaintext continua diferente de garantir sua sobrescrita física.
+- Logs locais em `build/auditoria/crypto-review-20261223.log` e `build/auditoria/session-cleanup-review-20261223.log`. A evidência preliminar complementa a suíte completa de 294 testes; a auditoria independente abaixo ainda precisa ser executada.
+
+### Roteiro dos dois agentes
+
+- [ ] Fixar a versão analisada pelo hash do commit e pela identificação do conteúdo local, incluindo alterações ainda fora de commit. Entregar a mesma versão aos dois agentes, com acesso à especificação, ao código, aos testes e às evidências.
+- [ ] **Agente 1 — auditor técnico.** Comparar `src/caderno/vault/`, os pontos de integração da UI e o empacotamento criptográfico com a especificação CPV1 e a documentação das bibliotecas. Conferir KDF, geração de salt, inicialização dos streams, autenticação integral, tratamento de erros, buffers sensíveis, persistência atômica, backup/restauração, limites de recursos e dependências usadas. Identificar falhas, testes insuficientes e proteções cuja complexidade não se justifique pelo uso pessoal.
+- [ ] **Agente 2 — cético.** Produzir uma revisão independente antes de consultar as conclusões do primeiro agente. Tentar refutar as garantias por análise de código e testes sintéticos com backend real, incluindo corrupção, truncamento, adulteração, falhas de persistência e concorrência. Verificar se algum caminho expõe trecho do plaintext, credencial ou sessão antes da autenticação integral.
+- [ ] Consolidar divergências e pareceres, com arquivo/linha, gravidade, evidência reproduzível, impacto e correção proposta para cada achado. Somente alterações justificadas por achados concretos entram na etapa. Achados críticos/altos confirmados precisam ser resolvidos e revalidados antes do fechamento; registrar os demais conforme impacto e custo.
+- [ ] Reexecutar regressões relevantes no backend real e confirmar o ciclo do cofre no bundle principal com App Sandbox. Registrar parecer final dos dois agentes e limites da validação. Preservar dados particulares fora dos ensaios, consultas ao usuário em problemas graves e autorização explícita para commits.
 
 ## Histórico da recuperação e validação anterior — 2026-12-04
 
@@ -152,11 +171,11 @@ O critério do núcleo é comprovar que uma fixture sintética de textos e image
 - [x] Integrar criar/selecionar/desbloquear base e salvar snapshots pela API; manter formato CPV1 fora da UI e mostrar mensagem genérica em qualquer falha de abertura. O probe empacotado cobre o ciclo sintético de notas pela UI.
 - [x] Validar automaticamente no runtime empacotado criar/abrir/salvar/reabrir e senha errada/correta na UI; o probe de backend também cobre troca de senha. Interação física com o bundle principal continua pendente.
 
-A UI já está integrada em fatias verticais na branch `feature/ui-vault-integration`, usando a fachada pública e fixtures sintéticas. O ciclo de revisão descrito abaixo registra o processo utilizado; a pausa solicitada pelo usuário prevalece sobre a autonomia de implementação. Dados pessoais continuam bloqueados até os gates de integração do [`Plano_do_projeto.md`](Plano_do_projeto.md).
+A UI já está integrada em fatias verticais na branch `feature/ui-vault-integration`, usando a fachada pública e fixtures sintéticas. Para o fechamento do MVP vigora o roteiro de auditoria por dois agentes acima. Dados pessoais continuam dependentes dos critérios atuais do [`Plano_do_projeto.md`](Plano_do_projeto.md).
 
 ## Papéis dos agentes
 
-**Desenvolvedor:** tem autonomia para implementar, reorganizar módulos e adicionar testes dentro dos limites acima. Pode escolher detalhes internos sem pedir aprovação, mas deve registrar qualquer alteração à especificação CPV1 antes de implementá-la.
+**Desenvolvedor:** nas etapas de implementação autorizadas, pode escolher detalhes internos e adicionar testes dentro dos limites da tarefa. Mudanças na especificação CPV1 exigem decisão registrada. Na auditoria de fechamento do MVP, o primeiro agente atua como auditor técnico e fornece seu parecer independente.
 
 **Cético:** trabalha na mesma branch, mas não edita arquivos durante a revisão. Tenta refutar as garantias, testa cenários de falha e aponta lacunas mesmo quando a suíte passa.
 
@@ -197,4 +216,4 @@ A UI já está integrada em fatias verticais na branch `feature/ui-vault-integra
 - `InvalidVaultError` também pode surgir durante a validação de plaintext já autenticado (schema/registros/limites), não apenas antes da KDF. Essa classe não é prova nem deve ser comunicada como senha válida. A UI deve exibir mensagem genérica de falha de abertura para `InvalidVaultError` e `AuthenticationError`; ambos impedem publicação do snapshot. `AuthenticationError` não diferencia senha errada, adulteração autenticada, truncamento ou bytes extras.
 - A revisão do benchmark não encontrou bloqueadores; comparações entre Macs devem incluir aquecimento e contexto térmico/energia. O script usa `resource` e é voltado a Unix/macOS.
 
-Não usar dados pessoais até essas pendências serem resolvidas e revisadas pelo agente cético.
+Os registros de desempenho e pendências desta seção pertencem aos checkpoints anteriores. A liberação de dados pessoais segue os critérios atuais de fechamento do MVP descritos no plano do projeto.
