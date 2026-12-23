@@ -9,6 +9,7 @@ fail() {
 
 PROJECT_ROOT=$(CDPATH= cd "$(dirname "$0")/.." >/dev/null 2>&1 && pwd)
 PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
+APP_ICON="$PROJECT_ROOT/src/caderno/assets/icon.png"
 BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/macos-arm64}"
 BUILD_ONLY=false
 case "${1:-}" in
@@ -39,6 +40,7 @@ export PYTHONDONTWRITEBYTECODE=1
 "$PYTHON_BIN" -m PyInstaller \
     --noconfirm --clean --onedir --windowed --name Caderno \
     --paths "$PROJECT_ROOT/src" \
+    --icon "$APP_ICON" --add-data "$APP_ICON:caderno/assets" \
     --exclude-module matplotlib --exclude-module numpy \
     --add-data "$BUILD_ROOT/build-manifest.json:." \
     --collect-all nacl --collect-all cffi \
@@ -69,6 +71,7 @@ UI_SMOKE_NAME="CadernoUISmoke"
 "$PYTHON_BIN" -m PyInstaller \
     --noconfirm --clean --onedir --windowed --name "$UI_SMOKE_NAME" \
     --paths "$PROJECT_ROOT/src" \
+    --icon "$APP_ICON" --add-data "$APP_ICON:caderno/assets" \
     --exclude-module matplotlib --exclude-module numpy \
     --add-data "$BUILD_ROOT/build-manifest.json:." \
     --collect-all nacl --collect-all cffi \

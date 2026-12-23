@@ -29,7 +29,6 @@ def test_small_text_palette_meets_wcag_aa_contrast_on_its_backgrounds():
         (theme.selected_navigation_foreground, theme.selected_navigation_background),
         (theme.welcome_title, theme.paper),
         (theme.state_title, theme.state_panel),
-        (theme.brand_mark_foreground, theme.green),
         (theme.primary_button.focus, theme.primary_button.active_background),
     )
 

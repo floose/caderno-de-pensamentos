@@ -28,6 +28,7 @@ else:
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
+APP_ICON_PATH = Path(__file__).with_name("assets") / "icon.png"
 SORT_OPTIONS = (
     ("updated_desc", "Última edição — mais recentes primeiro"),
     ("updated_asc", "Última edição — mais antigas primeiro"),
@@ -76,6 +77,7 @@ class UILayout:
     sidebar_width: int
     sidebar_padding_x: int
     sidebar_padding_y: int
+    brand_icon_size: int
     main_horizontal_padding: int
     main_vertical_padding: int
     topbar_vertical_padding: int
@@ -135,7 +137,6 @@ class UITheme:
     locked_status: str
     welcome_title: str
     empty_state_border: str
-    brand_mark_foreground: str
     on_primary_button: str
     primary_button_background: str
     primary_button_active_background: str
@@ -148,7 +149,6 @@ class UITheme:
     font_button: tuple
     font_label: tuple
     font_tiny: tuple
-    font_brand: tuple
     font_brand_name: tuple
     font_brand_subtitle: tuple
     font_icon: tuple
@@ -189,7 +189,6 @@ THEME = UITheme(
     state_title="#38453b", selected_navigation_background="#e4e5dd",
     selected_navigation_foreground="#273b30", locked_status="#5b655c",
     welcome_title="#252c27", empty_state_border="#dcdcd3",
-    brand_mark_foreground="#f6f3e9",
     on_primary_button="#202622", primary_button_background="#c8d5c7",
     primary_button_active_background="#c0cfbe",
     secondary_button_background="#dfe4dc", secondary_button_active_background="#cfd8cc",
@@ -197,13 +196,13 @@ THEME = UITheme(
     font_body=("Arial", 12), font_text=("Georgia", 14),
     font_fixed=("Courier New", 12), font_button=("Arial", 12, "bold"),
     font_label=("Arial", 11), font_tiny=("Arial", 10),
-    font_brand=("Georgia", 20, "bold"), font_brand_name=("Arial", 12, "bold"),
+    font_brand_name=("Arial", 12, "bold"),
     font_brand_subtitle=("Georgia", 11, "italic"), font_icon=("Georgia", 22),
     font_title=("Georgia", 34), font_heading=("Georgia", 22),
     font_summary=("Georgia", 18), font_mono_small=("Courier New", 10),
     layout=UILayout(
         window_size=(1180, 760), minimum_window_size=(1000, 620),
-        sidebar_width=250, sidebar_padding_x=18, sidebar_padding_y=24,
+        sidebar_width=250, sidebar_padding_x=18, sidebar_padding_y=24, brand_icon_size=48,
         main_horizontal_padding=48, main_vertical_padding=24,
         topbar_vertical_padding=12, state_horizontal_padding=20,
         state_vertical_padding=34, button_horizontal_padding=12,
@@ -2905,23 +2904,22 @@ def build_sidebar(parent: tk.Widget, app: CadernoApp) -> None:
         sidebar, "+  Novo texto", "primary", pady=11, command=app.new_entry, state="disabled",
     )
     app.new_entry_button.pack(fill="x", pady=(0, 20))
-    build_navigation(sidebar)
     build_collections(sidebar, app)
     build_sidebar_status(sidebar, app)
 
 
 def build_brand(parent: tk.Widget) -> None:
+    """Exibe o mesmo ícone usado no bundle macOS e conserva a imagem no widget."""
+    from PIL import Image, ImageTk
+
     brand = tk.Frame(parent, bg=THEME.sidebar)
     brand.pack(fill="x", pady=(0, 26))
-    tk.Label(
-        brand,
-        text="c.",
-        bg=THEME.green,
-        fg=THEME.brand_mark_foreground,
-        font=THEME.font_brand,
-        width=3,
-        height=1,
-    ).pack(side="left")
+    size = THEME.layout.brand_icon_size
+    with Image.open(APP_ICON_PATH) as source:
+        photo = ImageTk.PhotoImage(source.resize((size, size), Image.Resampling.LANCZOS), master=brand)
+    logo = tk.Label(brand, image=photo, bg=THEME.sidebar, borderwidth=0, highlightthickness=0)
+    logo.image = photo
+    logo.pack(side="left")
     text = tk.Frame(brand, bg=THEME.sidebar)
     text.pack(side="left", padx=10)
     tk.Label(
@@ -2936,22 +2934,9 @@ def build_brand(parent: tk.Widget) -> None:
     ).pack(anchor="w")
 
 
-def build_navigation(parent: tk.Widget) -> None:
-    items = ("▤   Todos os textos", "◷   Recentes", "☆   Favoritos", "⚙   Configurações")
-    for index, label in enumerate(items):
-        bg = THEME.selected_navigation_background if index == 0 else THEME.sidebar
-        fg = THEME.selected_navigation_foreground if index == 0 else THEME.muted
-        row = tk.Frame(parent, bg=bg)
-        row.pack(fill="x", pady=1)
-        tk.Frame(row, bg=THEME.green if index == 0 else bg, width=3).pack(side="left", fill="y")
-        tk.Label(
-            row, text=label, bg=bg, fg=fg, anchor="w", padx=10, pady=10
-        ).pack(side="left", fill="x", expand=True)
-
-
 def build_collections(parent: tk.Widget, app: CadernoApp) -> None:
     heading = tk.Frame(parent, bg=THEME.sidebar)
-    heading.pack(fill="x", pady=(27, 8))
+    heading.pack(fill="x", pady=(4, 8))
     tk.Label(
         heading, text="COLEÇÕES", bg=THEME.sidebar, fg=THEME.muted, font=THEME.font_mono_small
     ).pack(side="left", padx=10)

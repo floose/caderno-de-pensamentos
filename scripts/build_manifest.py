@@ -12,7 +12,7 @@ def build_manifest(root):
     """Retorna hashes de caminhos relativos, commit e pins; não registra caminhos pessoais."""
     files = [root / "requirements.txt", root / "testar_ui.command"]
     files += [path for folder in ("src", "scripts") for path in (root / folder).rglob("*")
-              if path.suffix in {".py", ".command"}]
+              if path.suffix in {".py", ".command", ".png"}]
     hashes = {path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
               for path in sorted(files)}
     packages = {}

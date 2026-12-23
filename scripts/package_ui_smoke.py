@@ -22,6 +22,7 @@ def _run_ui_flow(profile: Path) -> None:
     app = ui.CadernoApp(root)
     assert root.minsize()[0] >= 1000
     try:
+        _run_smoke_stage("ícone e barra lateral", lambda: _exercise_sidebar_brand(app))
         _run_smoke_stage("cancelar seletor", lambda: _exercise_path_dialog_cancel(root, profile))
         _run_smoke_stage("criar cofre", lambda: _create_empty_vault(app, vault_path))
         _run_smoke_stage("salvar nota", lambda: _save_synthetic_note(app))
@@ -35,6 +36,7 @@ def _run_ui_flow(profile: Path) -> None:
         app.unlock(vault_path)
         _exercise_backup_buttons(app, vault_path)
         _close_and_reopen_vault(app, vault_path)
+        _run_smoke_stage("marca visível após reabertura", lambda: _exercise_sidebar_brand(app))
         _exercise_close_button_with_new_draft(app, profile)
     finally:
         if app.session is not None:
@@ -42,6 +44,25 @@ def _run_ui_flow(profile: Path) -> None:
         _mark_smoke_progress("fluxo concluído; destruindo root")
         root.destroy()
         _mark_smoke_progress("root destruído")
+
+
+def _exercise_sidebar_brand(app):
+    """Confere o ícone carregado e os controles oferecidos na barra lateral real."""
+    widgets = list(app.sidebar.winfo_children())
+    for widget in widgets:
+        widgets.extend(widget.winfo_children())
+    labels = [widget for widget in widgets if isinstance(widget, tk.Label)]
+    logos = [label for label in labels if label.cget("image")]
+    assert len(logos) == 1
+    photo = logos[0].image
+    assert str(photo) in app.root.image_names()
+    assert photo.width() == photo.height() == ui.THEME.layout.brand_icon_size
+    if app.root.winfo_viewable():
+        assert logos[0].winfo_viewable()
+        assert logos[0].winfo_width() >= photo.width() and logos[0].winfo_height() >= photo.height()
+    texts = [widget.cget("text") for widget in widgets if isinstance(widget, (tk.Label, tk.Button))]
+    assert "Caderno" in texts and "+  Novo texto" in texts
+    assert not any(name in text for text in texts for name in ("Recentes", "Favoritos", "Configurações", "c."))
 
 
 def _run_smoke_stage(label: str, operation) -> None:

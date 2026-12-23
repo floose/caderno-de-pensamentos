@@ -44,6 +44,11 @@ def test_ui_text_fits_at_default_and_minimum_window_widths():
     theme = ui.THEME
     layout = theme.layout
     sidebar_content_width = layout.sidebar_width - 2 * layout.sidebar_padding_x
+    brand_text_width = max(
+        _text_width(theme.font_brand_name, "Caderno"),
+        _text_width(theme.font_brand_subtitle, "de conhecimento"),
+    )
+    assert layout.brand_icon_size + 2 * 10 + brand_text_width <= sidebar_content_width
     topbar_text_width = sum((
         _text_width(theme.font_label, "Seu espaço   /   Todos os textos"),
         _text_width(theme.font_label, "PROTÓTIPO VISUAL     ◷  Calendário"),

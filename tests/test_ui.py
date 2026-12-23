@@ -1770,6 +1770,53 @@ def test_sidebar_close_button_uses_the_same_secondary_variant(monkeypatch):
     assert make_button.call_args.kwargs["command"] == app.close_vault
 
 
+def test_brand_uses_the_packaged_app_icon_and_keeps_photo_reference(monkeypatch):
+    from PIL import Image, ImageTk
+
+    with Image.open(ui.APP_ICON_PATH) as source:
+        assert source.size == (1024, 1024)
+        assert source.mode == "RGBA"
+        alpha = source.getchannel("A")
+        assert alpha.getextrema() == (0, 255)
+        assert alpha.getpixel((0, 0)) == alpha.getpixel((1023, 1023)) == 0
+    photo = Mock()
+    photo_factory = Mock(return_value=photo)
+    monkeypatch.setattr(ImageTk, "PhotoImage", photo_factory)
+    monkeypatch.setattr(ui.tk, "Frame", FakeEditorWidget)
+    labels = []
+
+    def label(*args, **options):
+        widget = FakeEditorWidget(*args, **options)
+        labels.append(widget)
+        return widget
+
+    monkeypatch.setattr(ui.tk, "Label", label)
+    ui.build_brand(None)
+
+    assert labels[0].options["image"] is photo and labels[0].image is photo
+    assert "text" not in labels[0].options
+    assert photo_factory.call_args.args[0].size == (ui.THEME.layout.brand_icon_size,) * 2
+    assert [widget.options["text"] for widget in labels[1:]] == ["Caderno", "de conhecimento"]
+
+
+def test_sidebar_has_no_inactive_navigation_and_keeps_functional_controls(monkeypatch):
+    sidebar = Mock()
+    monkeypatch.setattr(ui.tk, "Frame", Mock(return_value=sidebar))
+    label = Mock()
+    monkeypatch.setattr(ui.tk, "Label", label)
+    for name in ("build_brand", "build_collections", "build_sidebar_status", "make_button"):
+        monkeypatch.setattr(ui, name, Mock())
+    app = Mock()
+
+    ui.build_sidebar(None, app)
+
+    label.assert_not_called()
+    ui.build_brand.assert_called_once_with(sidebar)
+    ui.build_collections.assert_called_once_with(sidebar, app)
+    ui.build_sidebar_status.assert_called_once_with(sidebar, app)
+    assert ui.make_button.call_args.kwargs["command"] == app.new_entry
+
+
 def test_restore_missing_last_vault_warns_without_trying_to_unlock(tmp_path, monkeypatch):
     app = bare_app()
     missing_path = tmp_path / "missing.cpv"
