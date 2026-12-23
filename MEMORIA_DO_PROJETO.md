@@ -5,6 +5,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 ## Produto e regras
 
 - Aplicativo offline para macOS Apple Silicon (`arm64`, macOS 14+ como alvo), Python/Tkinter e distribuição `.app` PyInstaller. Cofre CPV1 local, Argon2id e XChaCha20-Poly1305 secretstream via PyNaCl/libsodium.
+- Uso pessoal em um Mac e publicação planejada do código no GitHub. O projeto não será um produto comercial nem tem publicação na App Store como objetivo. A assinatura necessária ao App Sandbox local será validada no pacote. Notarização, requisitos da loja e distribuição ampla ficam fora do escopo atual.
 - Limite confirmado: 100.000.000 bytes úteis de títulos/corpos UTF-8 e imagens, reserva estrutural de 10 MiB, até 256 anexos e 8 MiB por imagem. Formato e contratos na decisão de arquitetura.
 - Escopo do MVP: criar/abrir/fechar cofres, notas, coleções, hashtags, favoritos, busca/filtros/ordenação/calendário, modo de foco, Markdown com fórmulas literais, imagens e backup/restauração. MathText, sincronização, colagem e backup automático ficam adiados.
 - Responder em português. Qualquer commit, merge, rebase ou push exige autorização explícita. Preservar alterações locais e dados particulares. Usar exclusivamente fixtures sintéticas. Manter `src/caderno/vault/` independente da UI e atualizar `testar_ui.command` em mudanças de interface.
@@ -34,9 +35,18 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 - A pedido do usuário, foi criada uma segunda versão da marca com fundo e espaços negativos transparentes, utilizando ImageGen e preservando o rosto/cérebro como referência. O recurso vigente `src/caderno/assets/icon.png` é RGBA de 1024 × 1024. A versão branca foi preservada na build anterior e em `build/auditoria/mvp-icon-20261223/icon-opaque.png`. Nova candidata `build/macos-arm64/mvp-transparent-20261223/dist/Caderno.app` e ZIP correspondente. O ICNS contém os mesmos pixels RGBA do PNG, incluindo alpha. **294 testes aprovados em 828,66 s**, sem falhas, erros ou skips, com build/ensaios concorrentes. Ensaios Tk fonte/empacotado, auditoria Python, extração do ZIP (366 arquivos regulares) e inicialização do executável extraído passaram. Todas as janelas foram encerradas. Evidências em `build/auditoria/mvp-transparent-20261223/`.
 - Atualização visual consolidada com autorização do usuário. Fonte da candidata transparente identificada por `56820d9f73b9abbd8a28739fead34772921fea2e42f8a506031873c593893216`; seu manifesto registra o HEAD `c8fc12d`, anterior à consolidação. O JPEG original permanece preservado como entrada local, e o recurso PNG efetivamente utilizado é versionado.
 
-## Próximo trabalho autorizado para planejamento
+## Próximo trabalho — TODO de segurança e robustez
 
-**TODO: integridade de segurança e impacto no macOS, sem máquina virtual.** Requisito do usuário: Caderno, bibliotecas nativas e subprocessos devem preservar arquivos e bibliotecas do sistema e de outros aplicativos. A candidata atual ainda não possui App Sandbox. Avaliar uma build experimental com App Sandbox, permissões mínimas, controle de caminhos e armazenamento autorizado, testes de bloqueio por chamadas nativas com arquivos sintéticos, monitoramento de I/O, testes de memória/robustez e revisão cética. Plano e critérios em [`Plano_do_projeto.md`](Plano_do_projeto.md#todo--integridade-de-segurança-e-impacto-no-macos). A implementação da rotina ainda está pendente. Não elevar privilégios do aplicativo nem alterar arquivos reais do sistema nos ensaios.
+**Dois critérios obrigatórios para o uso pessoal, definidos em 2026-12-23:** (i) nenhum vazamento de memória detectado ou crescimento persistente nos cenários de teste e (ii) contenção efetiva pelo App Sandbox do macOS, inclusive das operações realizadas pelas bibliotecas nativas e subprocessos. O programa deve preservar arquivos, bibliotecas e aplicativos do sistema. O MVP visual `mvp-transparent-20261223` (commit `3afabb1`, 294 testes aprovados) ainda não possui App Sandbox. A auditoria Python existente é parcial e a bateria prolongada de memória permanece pendente.
+
+- [ ] 1. Prova de conceito de App Sandbox em build experimental isolada, com container próprio, permissões mínimas e verificação do sandbox efetivo.
+- [ ] 2. Comprovar bloqueio de gravações indevidas por chamadas nativas em alvos sintéticos, preservando integridade e permissões.
+- [ ] 3. Integrar os fluxos do Caderno ao sandbox e auditar I/O nativo, preservando CPV1, backup, autorização explícita de arquivos e operação offline.
+- [ ] 4. Testar vazamentos e robustez: 100 ciclos de abertura/fechamento, cofres de 1 a 100 MB, ensaio prolongado de até 8 h, memória Python/nativa, CPU e recursos residuais. Usar ferramentas disponíveis no macOS (`leaks`, `vmmap`, `sample`) e medir a tendência após aquecimento/fechamento.
+- [ ] 5. Reexecutar regressões CPV1 e GUI (baseline de 294 testes), auditar dependências e validar a nova build, o ZIP e os fluxos físicos.
+- [ ] 6. Obter revisão independente do agente cético e produzir relatório de segurança e novo MVP candidato, com parecer explícito sobre os dois critérios.
+
+Plano detalhado em [`Plano_do_projeto.md`](Plano_do_projeto.md#todo--integridade-de-segurança-e-impacto-no-macos). O trabalho ocorrerá no Mac atual, sem máquina virtual. Os ensaios usam exclusivamente dados/arquivos sintéticos e o Caderno roda sem privilégios administrativos. Não direcionar operações de escrita para arquivos reais do macOS. A implementação ainda está pendente.
 
 ## Retomada prática
 

@@ -4,26 +4,54 @@
 
 Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), distribuído como um aplicativo `.app` que aparece no Finder e pode ser aberto sem instalar Python ou dependências. Os textos e anexos ficam em um arquivo de base de dados criptografado, escolhido e aberto pelo aplicativo.
 
+**Escopo de publicação definido em 2026-12-23:** uso pessoal e publicação do código no GitHub, sem finalidade comercial ou intenção de colocar o programa na App Store. A validação deve ser proporcional a esse uso em um Mac. Manter a assinatura necessária para comprovar o App Sandbox local. Publicação na loja, notarização e distribuição ampla estão fora do escopo atual. A publicação deverá excluir cofres reais, credenciais, caminhos pessoais, imagens particulares e logs que identifiquem a máquina.
+
 ## TODO — integridade de segurança e impacto no macOS
 
-**Prioridade da próxima etapa, definida em 2026-12-23.** A versão candidata `mvp-20261222` passou 292 testes e os ensaios automatizados descritos no [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md). A assinatura ad hoc atual não contém o entitlement `com.apple.security.app-sandbox`. A auditoria Python tem cobertura parcial. O usuário decidiu prosseguir sem máquina virtual e priorizar a integridade dos arquivos nativos antes da otimização de desempenho e da liberação para dados pessoais.
+**Prioridade da próxima etapa, definida em 2026-12-23.** A candidata `mvp-transparent-20261223`, consolidada no commit `3afabb1`, passou 294 testes e os ensaios automatizados da fonte e do aplicativo empacotado. O checkpoint anterior de 292 testes está documentado no [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md). A assinatura ad hoc atual não contém o entitlement `com.apple.security.app-sandbox`. A auditoria Python tem cobertura parcial. O usuário decidiu prosseguir sem máquina virtual e priorizar dois critérios obrigatórios antes da liberação para dados pessoais: ausência de vazamentos de memória detectáveis e contenção efetiva pelo App Sandbox.
 
 ### Requisito de integridade
 
 Caderno de Pensamentos, bibliotecas nativas carregadas e subprocessos devem preservar arquivos e bibliotecas nativos do macOS, configurações do sistema, arquivos de outros aplicativos e o próprio bundle durante a execução. Leituras e carregamento de bibliotecas necessários ao funcionamento são permitidos. A proteção abrange criação, gravação, truncamento, exclusão, substituição, links, permissões e atributos. Restringir as escritas aos cofres e destinos de backup/restauração explicitamente autorizados, às preferências próprias e aos temporários/locks privados necessários. Imagens importadas são fontes de leitura. Manter a execução offline e sem privilégios administrativos, sem Full Disk Access ou exceções amplas de acesso ao sistema.
 
-### Implementação e validação propostas
+### Critérios de aprovação obrigatórios
 
-- [ ] Inventariar todas as rotas de I/O, incluindo CPV1, UI, preferências, anexos, PyInstaller, Tcl/Tk, Pillow, PyNaCl, filhos e dependências. Documentar destinos permitidos e suas operações. Rejeitar caminhos protegidos mesmo quando selecionados, centralizando a autorização e preservando as garantias de concorrência, publicação atômica e proteção contra links e arquivos especiais.
-- [ ] Preparar uma build experimental com App Sandbox, `com.apple.security.app-sandbox=true`, permissões mínimas, container de dados próprio e assinatura verificável. Confirmar restrição efetiva pelo entitlement e pelo Monitor de Atividade. Executar com SIP ativo e como usuário comum. A autorização do observador de testes para monitorar I/O é independente dos privilégios do Caderno.
-- [ ] Avaliar integração com `NSOpenPanel`/`NSSavePanel` e bookmarks com escopo de segurança, quando necessários para reabertura da última base e destinos externos. Preservar a escolha explícita do usuário, a leitura de imagens e o salvamento atômico com temporário no diretório autorizado, inclusive em backup/restauração. Verificar os acessos auxiliares sem abrir permissão de escrita ampla. Manter o núcleo independente do mecanismo de autorização da UI e o formato CPV1 vigente.
-- [ ] Testar recusas no próprio processo sandboxed, incluindo chamadas nativas de abertura/gravação, truncamento, rename, unlink, mudança de permissões e atributos, escapes por links e caminhos relativos. Usar alvos sintéticos fora do container, comparar bytes/hashes, modos e atributos antes/depois e exigir recusa pelo macOS e preservação integral. Validar também operações legítimas. Nunca usar arquivos nativos reais como alvos de escrita dos ensaios.
-- [ ] Monitorar I/O do processo principal e auxiliares com ferramenta do macOS, como `fs_usage`, desde a inicialização até o encerramento. Classificar leitura, tentativas recusadas, modificações e destinos resolvidos, inclusive `dir_fd` e chamadas nativas. Registrar eventos com atribuição, verificar cobertura e possíveis perdas, preservar logs locais sanitizados. Investigar toda operação inesperada. O app e suas bibliotecas devem ter zero modificações indevidas e zero tentativas inesperadas de escrita fora dos destinos autorizados. Os testes deliberados de recusa devem constar como eventos esperados.
-- [ ] Executar robustez e impacto com dados sintéticos: tamanhos de 1, 10, 50 e 100 MB, 100 ciclos de abertura/fechamento e troca de base, ensaio prolongado de até 8 h, memória residente e tendência após aquecimento/fechamento, CPU, I/O, temporários e processos residuais. Calibrar os limites de execução pelas medições do MVP e recursos disponíveis, sem esgotar RAM ou disco do Mac. Simular falta de espaço em área/volume sintético limitado, falhas de persistência e interrupções apenas dos processos próprios. Conferir preservação, reabertura e limpeza. Fechar todas as janelas de teste.
-- [ ] Auditar versões e vulnerabilidades das dependências Python/nativas. Reexecutar regressões CPV1 com backend real e a suíte completa de 292 casos como baseline, acrescentando as novas regressões, e `testar_ui.command` para todos os fluxos afetados. Reconstruir e conferir manifesto, assinatura/entitlements, GUI empacotada e ZIP/extração. Realizar aceite físico e instalação limpa sem dependências globais.
-- [ ] Aplicar revisão independente pelo cético e produzir relatório de resultados, falhas, limites e ações corretivas. Registrar qualquer falha e continuar trabalho recuperável. Parar e consultar o usuário diante de achado grave que exija decisão. Liberar dados particulares somente após critérios globais cumpridos.
+| Critério | Condição de aprovação |
+|---|---|
+| Memory leaks | Nenhum vazamento detectado ou crescimento persistente de memória nos cenários definidos, após aquecimento e fechamento de cofres. Liberação de referências, widgets, imagens, descritores e processos próprios. Medir a tendência e o pico, com limites calibrados pelas medições e pelos recursos do Mac. A aprovação é restrita à cobertura dos ensaios, sem alegação absoluta de ausência de vazamentos. |
+| App Sandbox | Contenção efetiva imposta pelo macOS, incluindo bibliotecas nativas e subprocessos. Zero modificações indevidas e zero tentativas inesperadas de escrita fora dos destinos autorizados. As tentativas deliberadas realizadas pelos testes devem ser recusadas e os arquivos sintéticos devem conservar sua integridade. |
 
-Fontes técnicas para a próxima etapa: [App Sandbox](https://developer.apple.com/documentation/security/protecting-user-data-with-app-sandbox), [acesso a arquivos no App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), [System Integrity Protection](https://support.apple.com/en-us/102149) e [monitoramento de I/O](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/MinimizingIO.html). As tarefas acima registram o próximo trabalho e ainda não foram implementadas.
+### Sequência de implementação e validação
+
+1. **Prova de conceito do App Sandbox**
+
+   - [ ] Preparar uma build experimental separada da candidata vigente com `com.apple.security.app-sandbox=true`, permissões mínimas, container de dados próprio e assinatura verificável. Confirmar a restrição efetiva pelo entitlement e pelo Monitor de Atividade. Executar com SIP ativo e como usuário comum. Inicialmente usar somente cofres sintéticos no container. Confirmar funcionamento de Python, Tcl/Tk, Pillow e PyNaCl, abertura/fechamento de janela e de cofre.
+
+2. **Comprovar o bloqueio de modificações indevidas**
+
+   - [ ] Testar recusas no próprio processo sandboxed, incluindo chamadas nativas de abertura/gravação, truncamento, rename, unlink, mudança de permissões e atributos, escapes por links e caminhos relativos. Usar alvos sintéticos fora do container, comparar bytes/hashes, modos e atributos antes/depois e exigir recusa pelo macOS e preservação integral. Validar também operações legítimas. Nunca usar arquivos nativos reais como alvos de escrita dos ensaios.
+
+3. **Integrar todas as funcionalidades à contenção e auditar I/O**
+
+   - [ ] Inventariar todas as rotas de I/O, incluindo CPV1, UI, preferências, anexos, PyInstaller, Tcl/Tk, Pillow, PyNaCl, filhos e dependências. Documentar destinos permitidos e suas operações. Rejeitar caminhos protegidos mesmo quando selecionados, centralizando a autorização e preservando as garantias de concorrência, publicação atômica e proteção contra links e arquivos especiais.
+   - [ ] Avaliar integração com `NSOpenPanel`/`NSSavePanel` e bookmarks com escopo de segurança, quando necessários para reabertura da última base e destinos externos. Preservar a escolha explícita do usuário, a leitura de imagens e o salvamento atômico com temporário no diretório autorizado, inclusive em backup/restauração. Verificar os acessos auxiliares sem abrir permissão de escrita ampla. Manter o núcleo independente do mecanismo de autorização da UI e o formato CPV1 vigente.
+   - [ ] Monitorar I/O do processo principal e auxiliares com ferramenta do macOS, como `fs_usage`, desde a inicialização até o encerramento. Classificar leitura, tentativas recusadas, modificações e destinos resolvidos, inclusive `dir_fd` e chamadas nativas. Registrar eventos com atribuição, verificar cobertura e possíveis perdas, preservar logs locais sanitizados. Investigar toda operação inesperada. A autorização do observador de testes é independente dos privilégios do Caderno.
+
+4. **Testar vazamentos de memória e robustez**
+
+   - [ ] Executar 100 ciclos de abertura/fechamento e troca de cofres sintéticos com tamanhos de 1, 10, 50 e 100 MB, incluindo notas, imagens, preview, edição e salvamento. Medir a memória residente e tendência após aquecimento/fechamento no mesmo processo, para distinguir retenções cumulativas de uso transitório legítimo.
+   - [ ] Inspecionar alocações e referências Python, além de memória nativa, com ferramentas disponíveis no Mac (`leaks`, `vmmap`, `sample`), registrando os resultados e limitações. Investigar e corrigir todo vazamento reproduzível. Confirmar a liberação dos recursos ao fechar e trocar cofre, inclusive miniaturas e widgets.
+   - [ ] Realizar ensaio prolongado de até 8 h, com períodos de atividade e repouso. Medir memória, CPU, I/O, temporários e processos residuais. Calibrar os limites de execução pelas medições do MVP e recursos disponíveis, sem esgotar RAM ou disco do Mac. Simular falta de espaço em área/volume sintético limitado, falhas de persistência e interrupções apenas dos processos próprios. Conferir preservação, reabertura e limpeza. Fechar todas as janelas de teste.
+
+5. **Reexecutar regressões e validar o pacote de uso pessoal**
+
+   - [ ] Auditar versões e vulnerabilidades das dependências Python/nativas. Reexecutar regressões CPV1 com backend real e a suíte completa de 294 casos como baseline, acrescentando as novas regressões, e `testar_ui.command` para todos os fluxos afetados. Reconstruir e conferir manifesto, assinatura/entitlements, GUI empacotada e ZIP/extração. Realizar aceite físico e verificar independência das dependências globais de desenvolvimento, documentando os limites da validação no Mac atual sem VM.
+
+6. **Revisão e relatório de segurança**
+
+   - [ ] Aplicar revisão independente pelo cético e produzir relatório de resultados, falhas, limites e ações corretivas, com parecer explícito sobre memory leaks e App Sandbox. Registrar qualquer falha e continuar trabalho recuperável. Parar e consultar o usuário diante de achado grave que exija decisão. Preparar nova candidata MVP local. Liberar dados particulares somente após os dois critérios e demais condições de aceite do projeto cumpridos.
+
+Fontes técnicas para a próxima etapa: [App Sandbox](https://developer.apple.com/documentation/security/protecting-user-data-with-app-sandbox), [acesso a arquivos no App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), [System Integrity Protection](https://support.apple.com/en-us/102149), [monitoramento de I/O](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/MinimizingIO.html) e [análise de memória](https://developer.apple.com/videos/play/wwdc2024/10173/). As tarefas acima registram o próximo trabalho e ainda não foram implementadas.
 
 ## Resultado histórico da auditoria — 2026-11-04
 
@@ -40,6 +68,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Usar Tkinter como toolkit da interface gráfica.
 - [x] Definir Apple Silicon (`arm64`) como arquitetura da primeira versão; Intel fica fora do escopo inicial.
 - [x] Definir macOS 14 Sonoma como versão mínima da primeira versão.
+- [x] Definir o uso pessoal e a publicação do código no GitHub, sem lançamento na App Store.
 - [x] Não fazer commits sem autorização.
 
 ## Decisões pendentes
@@ -47,7 +76,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Escolher o toolkit da interface gráfica: Tkinter.
 - [x] Selecionar o formato CPV1 e a biblioteca PyNaCl/libsodium; ver [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md).
 - [x] Medir Argon2id no runtime Python e no `.app` arm64 atual; avaliação em Macs mais lentos continua pendente.
-- [x] Definir a distribuição inicial para uso próprio/testes; assinatura e notarização Apple ficam fora do escopo inicial.
+- [x] Definir a distribuição inicial para uso próprio/testes e publicação do código no GitHub. Assinatura Developer ID e notarização ficam fora do escopo atual; a assinatura local necessária ao App Sandbox será validada no pacote.
 - [x] Definir macOS 14 Sonoma como versão mínima do sistema.
 - [x] Verificar que Tkinter, `_tkinter`, Tcl e Tk estão disponíveis no runtime Python.org usado pelo projeto.
 - [x] Confirmar que o executável e as dependências nativas principais da build atual são `arm64`; validação em uma máquina limpa continua pendente.
@@ -141,7 +170,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Validar a prova inicial em Apple Silicon no Mac atual. macOS 14, versões antigas e outros Macs ficam adiados para distribuição; instalação limpa permanece pendente e é gate antes de usar dados pessoais.
 - [ ] Verificar abertura por duplo clique no Finder e acesso aos arquivos escolhidos.
 - [x] Medir tamanho da prova inicial (~27 MB no `.app`, ~13 MB no ZIP) e corrigir problemas encontrados. Uma build anterior à integração Markdown/MathText ocupava ~33 MB; a build histórica com renderização matemática ocupava ~73 MB. A candidata `mvp-20261222` tem ZIP de 20.846.888 bytes, com extração conferida. Aceite físico e instalação limpa continuam pendentes.
-- [ ] Decidir e, se necessário, configurar assinatura Developer ID e notarização Apple.
+- [x] Decidir sobre assinatura Developer ID e notarização Apple. Adiadas para uma eventual distribuição futura. A assinatura local com App Sandbox permanece no TODO de integridade.
 - [ ] Preparar instruções de uso, cópia de segurança e atualização do aplicativo.
 
 #### Organização local dos artefatos — 2026-11-04
@@ -295,5 +324,5 @@ O desenvolvimento está pausado a pedido do usuário. A descrição abaixo não 
 - **Estado atual:** primeira versão restrita a Apple Silicon (`arm64`), macOS 14 Sonoma ou posterior, Tkinter e distribuição inicial para uso próprio/testes.
 - **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown é visualizado localmente sem alterar a fonte; o preview trata código e preserva fórmulas como texto literal, bloqueia HTML ativo, não navega links e impõe limites ao conteúdo derivado. Exportação e restauração CPV1 estão integradas: a cópia não sobrescreve, restauração cria e ativa um arquivo novo, pede a senha do backup e preserva a base atual em falhas. A UI inclui imagens raster por arquivo como rascunhos, remove anexos dentro do mesmo snapshot cifrado e preserva anexos de outras notas; a colagem da área de transferência foi adiada para avaliação independente. O calendário está implementado como filtro callback-based por data local de criação. Coleção, hashtags e favoritos são editáveis e persistidos. Os ensaios automatizados integrados da fonte e do pacote candidato de 2026-12-22 passaram. A suíte final passou 292 testes. Aceite físico e instalação limpa permanecem pendentes.
 - **Estado do cofre:** protótipo CPV1 isolado, testado com backend PyNaCl e fixtures sintéticas. Resultados e pendências atuais estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-- **Próximo marco:** executar o TODO de integridade de segurança e impacto no macOS, incluindo App Sandbox, teste de bloqueio por bibliotecas nativas e robustez. Concluir auditoria, revisão independente, aceite físico e instalação limpa antes de dados particulares.
+- **Próximo marco:** executar a sequência do TODO de integridade de segurança e impacto no macOS. Comprovar a contenção pelo App Sandbox e o bloqueio por chamadas nativas, integrar as funcionalidades, testar vazamentos de memória e concluir regressões, auditoria, revisão independente e aceite antes de dados particulares.
 - **Atualizado em:** 2026-12-23.
