@@ -6,7 +6,7 @@ import pytest
 
 from caderno import ui
 from caderno.vault import (
-    DurabilityUncertainError, VaultAttachment, VaultSnapshot, create_vault, open_vault,
+    CapacityExceededError, DurabilityUncertainError, VaultAttachment, VaultSnapshot, create_vault, open_vault,
 )
 from caderno.vault import api as vault_api
 
@@ -112,8 +112,8 @@ def app_with_editor(session):
 
     def display_unlocked(_session):
         entry = app._active_entry()
-        app.title_entry.value = entry["title"] if entry else ""
-        app.body_editor.value = entry["body_markdown"] if entry else ""
+        app.title_entry = FakeEntry(entry["title"] if entry else "")
+        app.body_editor = FakeBody(entry["body_markdown"] if entry else "")
         app.saved_title, app.saved_body = app.title_entry.value, app.body_editor.value
 
     app.show_unlocked = Mock(side_effect=display_unlocked)
@@ -1037,3 +1037,70 @@ def test_ui_restore_failure_and_uncertain_durability_keep_current_session(tmp_pa
     assert target.read_bytes() == backup.read_bytes()
     assert app._remember_path.call_count == 0
     session.close()
+
+
+def test_capacity_alert_preserves_draft_and_file_before_any_write(tmp_path, monkeypatch):
+    from caderno.vault import codec
+
+    original = VaultSnapshot({"schema_version": 1, "collections": [
+        {"id": "capacity-collection", "name": "Geral"},
+    ], "entries": [], "attachments": []})
+    path = tmp_path / "capacity.cpv"
+    session = create_vault(path, "synthetic-password", original)
+    app = app_with_editor(session)
+    app.title_entry.value = "Nota"
+    app.body_editor.value = "😀" * 100
+    alert = Mock()
+    monkeypatch.setattr(ui, "show_alert", alert)
+    before = path.read_bytes()
+    state = session._fingerprint, session._salt, session._key
+
+    def forbidden_temporary(*_args, **_kwargs):
+        pytest.fail("recusa deveria acontecer antes de qualquer temporário")
+
+    try:
+        with monkeypatch.context() as guard:
+            guard.setattr(codec, "MAX_CONTENT_BYTES", 400)
+            guard.setattr(vault_api.tempfile, "mkstemp", forbidden_temporary)
+            assert not app.save_entry()
+        assert alert.call_args.args[1] == "Limite do caderno excedido"
+        assert "404 bytes" in alert.call_args.args[2]
+        assert app.body_editor.value == "😀" * 100
+        assert app.title_entry.value == "Nota"
+        assert path.read_bytes() == before
+        assert (session._fingerprint, session._salt, session._key) == state
+        assert session.snapshot.document == original.document
+        app.body_editor.value = "Texto menor"
+        assert app.save_entry()
+        reopened = open_vault(path, "synthetic-password")
+        assert reopened.snapshot.document["entries"][0]["body_markdown"] == "Texto menor"
+        reopened.close()
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("reason", ["content", "structure"])
+def test_capacity_alert_distinguishes_useful_and_structure_budgets(monkeypatch, reason):
+    snapshot = VaultSnapshot({"schema_version": 1, "collections": [
+        {"id": "capacity-collection", "name": "Geral"},
+    ], "entries": [], "attachments": []})
+    limit = 100_000_000 if reason == "content" else 8 * 1024 * 1024
+    session = Mock(snapshot=snapshot)
+    session.save.side_effect = CapacityExceededError(reason, actual_bytes=limit + 1, limit_bytes=limit)
+    app = app_with_editor(session)
+    app.title_entry.value, app.body_editor.value = "Nota", "Rascunho preservado"
+    alert = Mock()
+    monkeypatch.setattr(ui, "show_alert", alert)
+
+    assert not app.save_entry()
+
+    message = alert.call_args.args[2]
+    if reason == "content":
+        assert "100 MB de textos e imagens" in message
+        assert "100 000 001 bytes" in message and "100 000 000 bytes" in message
+    else:
+        assert "organização interna" in message and "limite adicional" in message
+        assert "100 MB" not in message
+    assert "Esta tentativa não alterou o arquivo" in message
+    assert app.body_editor.value == "Rascunho preservado"
+    app.refresh_notes.assert_not_called()

@@ -1,14 +1,12 @@
 # Decisão de arquitetura do cofre — CPV1
 
-**Estado:** núcleo CPV1 implementado, testado com backend real e revisado pelo cético; a validação global do aplicativo para dados particulares continua pendente. Resultados e lacunas estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-
-**Auditoria posterior (2026-11-04):** a suíte de 209 testes passou, mas o escritor daquele baseline não aplicava o limite total de plaintext exigido pelo leitor. Ver [`REVISAO_SOL_HIGH.md`](REVISAO_SOL_HIGH.md). **Correção aplicada em 2026-11-08:** a escrita valida os registros e frames completos antes de emitir bytes, mantendo os limites documentados. Evidências e limitações em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md); a aprovação global para uso privado continua pendente.
+**Estado:** núcleo CPV1 implementado e testado com backend real. A versão candidata de 2026-12-22 passou na suíte final e no smoke gráfico automatizado; aceite físico, instalação limpa e aprovação global para dados particulares continuam pendentes. Este contrato foi reconciliado com o requisito confirmado e o código em 2026-12-04; os limites antigos do protótipo não são vigentes. Evidências em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
 
 ## Decisão
 
 Usar PyNaCl 1.6.2 sobre libsodium para derivar uma chave com Argon2id v1.3 e cifrar o arquivo com `crypto_secretstream_xchacha20poly1305`. O arquivo usa um envelope CPV1 pequeno e versionado, com manifesto JSON e anexos binários no mesmo fluxo criptografado.
 
-OpenPGP v6 foi considerado por ser um padrão interoperável com Argon2 e AEAD em blocos. Não foi escolhido porque a aplicação precisaria integrar e empacotar uma implementação OpenPGP completa. PyNaCl oferece as APIs específicas necessárias e wheel macOS universal2; probes arm64 de empacotamento já passaram. A validação integrada da UI atual e a instalação limpa continuam pendentes.
+OpenPGP v6 foi considerado por ser um padrão interoperável com Argon2 e AEAD em blocos. Não foi escolhido porque a aplicação precisaria integrar e empacotar uma implementação OpenPGP completa. PyNaCl oferece as APIs específicas necessárias e wheel macOS universal2. Os probes arm64 de backend, troca de senha e backup/restauração passaram; isso não encerra o aceite integrado do `.app`.
 
 O módulo não implementa cifra, KDF, nonce ou MAC próprios. CPV1 define somente enquadramento, IDs, serialização e limites do formato da aplicação.
 
@@ -16,14 +14,16 @@ O módulo não implementa cifra, KDF, nonce ou MAC próprios. CPV1 define soment
 
 JSON é a serialização escolhida para o protótipo porque facilita validar o schema e separar os dados do código da interface. O JSON e os anexos ficam dentro do fluxo cifrado; JSON não é gravado em claro como arquivo de banco.
 
-A pergunta sobre 5 milhões de palavras (estimativa de cerca de 40 MB de texto sintético) foi exploratória, não é um requisito do produto. A primitiva `secretstream` processa dados em blocos, mas **a implementação atual rejeita arquivos dessa dimensão**: os limites CPV1 abaixo são menores, o leitor acumula o conteúdo em memória e cada salvamento regrava o arquivo completo. Não aumentar os limites por causa desse cenário hipotético; se esse porte virar uma necessidade real, medir tamanho, tempo e pico de memória no Mac alvo antes de decidir.
+A pergunta inicial sobre 5 milhões de palavras foi exploratória. O requisito posterior confirmado é **100.000.000 bytes úteis**: títulos/corpos em UTF-8 e bytes originais das imagens. IDs, nomes de coleções, hashtags, datas, descritores, expansão JSON e enquadramento têm reserva separada de **10 MiB**. O orçamento estrutural pode recusar conteúdo antes do teto útil; o alerta deve distinguir os dois motivos.
+
+Escritor e leitor aplicam os mesmos orçamentos. O leitor conta os bytes originais autenticados, sem reserializar JSON. A reserva estrutural preserva cofres antigos válidos de até 10 MiB de plaintext total. O leitor ainda acumula plaintext em memória e cada salvamento regrava o arquivo completo; medições sintéticas não são garantia de desempenho nem de RAM da UI. Formato, KDF e cifra permanecem CPV1.
 
 ## Perfil KDF
 
 - Argon2id v1.3 (libsodium `ALG_ARGON2ID13`).
 - `opslimit=3`, `memlimit=268435456` bytes, saída de 32 bytes e salt aleatório de 16 bytes.
 - O libsodium MODERATE usa 256 MiB e 3 passagens. Seu wrapper Argon2id usa paralelismo `p=1`; essa propriedade é parte do perfil CPV1. Não se usa `ALG_DEFAULT`, pois o valor pode mudar entre versões da biblioteca.
-- Medição inicial reproduzível no Mac arm64 disponível: `scripts/benchmark_argon2id.py --samples 5`, CPython 3.13.7/PyNaCl 1.6.2, mediana 2,1086 s (2,0965–2,1296 s). O RSS máximo do processo foi 289.931.264 bytes, com baseline de 21.233.664 bytes; a diferença (~256,2 MiB) aproxima o custo do perfil, mas `ru_maxrss` mede o processo inteiro, não a alocação isolada da KDF. Não altera o perfil nem prova adequação em Macs mais lentos. O benchmark já foi repetido no runtime empacotado; medições e limitações estão no plano de desenvolvimento criptográfico. Os valores de KDF são lidos do cabeçalho, mas qualquer combinação fora da allowlist exata é rejeitada antes de derivar a chave.
+- Medição inicial reproduzível no Mac arm64 disponível: `scripts/benchmark_argon2id.py --samples 5`, CPython 3.13.7/PyNaCl 1.6.2, mediana 2,1086 s (2,0965–2,1296 s). O RSS máximo do processo foi 289.931.264 bytes, com baseline de 21.233.664 bytes; a diferença (~256,2 MiB) aproxima o custo do perfil, mas `ru_maxrss` mede o processo inteiro, não a alocação isolada da KDF. Não altera o perfil nem prova adequação em Macs mais lentos; repetir no `.app` arm64 antes da distribuição. Os valores de KDF são lidos do cabeçalho, mas qualquer combinação fora da allowlist exata é rejeitada antes de derivar a chave.
 - Senha: Unicode NFC, UTF-8, sem remover espaços, máximo de 1.024 bytes após normalização. O aplicativo não persiste senha nem chave.
 
 ## Envelope binário CPV1
@@ -52,13 +52,13 @@ frame := ciphertext_length:u32be || secretstream_ciphertext
 
 Cada mensagem carrega no máximo 65.536 bytes plaintext; o comprimento cifrado não pode exceder `65.536 + crypto_secretstream_xchacha20poly1305_ABYTES`. Todas as mensagens de dados usam `TAG_MESSAGE`. O escritor emite uma última mensagem vazia com `TAG_FINAL`. O leitor rejeita EOF antes de `TAG_FINAL`, qualquer tag diferente de `TAG_MESSAGE` antes do final, um segundo final, framing malformado e qualquer byte depois do frame final. A sequência secretstream autentica a ordem; trocar ou repetir frames causa falha de autenticação.
 
-Limites provisórios de protótipo: arquivo cifrado até 14 MiB, plaintext até 10 MiB, manifesto até 8 MiB, até 256 anexos, cada anexo até 8 MiB e agregado até 8 MiB. São limites para testes e não requisitos finais de produto. O documento tem até 100 mil valores e profundidade 64. O parser só publica snapshot depois da tag final e EOF, mas acumula plaintext para autenticar antes de interpretar. Em um teste sintético de um milhão de palavras e duas imagens, `/usr/bin/time -l` mediu pico residente de 382.189.568 bytes (~364 MiB) e `peak memory footprint` de 369.525.480 bytes (~352 MiB), em macOS arm64 com Python 3.13.7. A medida inclui o processo de teste inteiro (Python, pytest, PyNaCl/libsodium e dados); não é uma medição isolada do app nem extrapola para outros arquivos/hardwares.
+Limites vigentes: 100.000.000 bytes úteis; estrutura até 10.485.760 bytes; plaintext e manifesto até 110.485.760 bytes, respeitando ambos os orçamentos; arquivo cifrado até 110.521.252 bytes, incluindo frames e final vazio. Há até 256 anexos, cada um até 8 MiB e agregado até 100.000.000 bytes. O documento tem até 100 mil valores e profundidade 64. O parser só publica snapshot após autenticar a tag final, exigir EOF e validar schema e registros. Aplicativos antigos podem recusar os novos tamanhos.
 
 ## Registros dentro do fluxo
 
 O conteúdo plaintext do stream é uma sequência de registros binários. Não há plaintext temporário em disco.
 
-1. Manifesto: `type:u8(0x01) || length:u32be || json_utf8`. O manifesto tem `schema_version: 1`, coleções, textos, datas UTC, hashtags e descritores de anexos. Cada texto referencia anexos por ID. Limite provisório de 8 MiB; conteúdo binário de imagens até 8 MiB agregado.
+1. Manifesto: `type:u8(0x01) || length:u32be || json_utf8`. O manifesto tem `schema_version: 1`, coleções, textos, datas UTC, hashtags e descritores de anexos. Cada texto referencia anexos por ID. Manifesto e anexos respeitam os orçamentos úteis e estruturais acima.
 2. Um registro para cada anexo, na ordem do manifesto: `type:u8(0x02) || id_length:u16be || id:utf8 || data_length:u64be || image_bytes`.
 3. O leitor exige um manifesto único primeiro, exatamente um registro por ID listado, comprimentos válidos e nenhum registro depois do último anexo.
 
@@ -68,7 +68,7 @@ O fluxo é cifrado em blocos de no máximo 64 KiB, então uma imagem não é tra
 
 O objeto JSON do caderno usa chaves estritas; propriedades desconhecidas ou ausentes são rejeitadas para `schema_version: 1`. A raiz contém exatamente `schema_version`, `collections`, `attachments` e `entries`. Cada coleção tem exatamente `id` e `name`. Cada entrada tem `id`, `title`, `body_markdown`, `collection_id`, `tags`, `created_at`, `updated_at`, `published_at`, `favorite` e `attachments`. Cada descritor de anexo tem `id`, `entry_id`, `filename` e `media_type`.
 
-IDs são textos não vazios de até 256 caracteres, sem caracteres de controle, únicos globalmente entre coleções, entradas e anexos. Nomes/títulos são textos não vazios de até 4.096 caracteres; corpo Markdown pode ser vazio e tem limite de 8 MiB. `tags` é lista de textos únicos não vazios, cada um até 256 caracteres. `favorite` precisa ser booleano, sem coerção de strings ou inteiros. `created_at` e `updated_at` são datas/hora ISO 8601 com fuso UTC (`Z` ou `+00:00`); `published_at` aceita a mesma forma ou `null` para rascunho.
+IDs são textos não vazios de até 256 caracteres, sem caracteres de controle, únicos globalmente entre coleções, entradas e anexos. Nomes/títulos são textos não vazios de até 4.096 caracteres; corpo Markdown pode ser vazio e tem limite individual de 8.388.608 caracteres, além do orçamento útil em bytes. `tags` é lista de textos únicos não vazios, cada um até 256 caracteres. `favorite` precisa ser booleano, sem coerção de strings ou inteiros. `created_at` e `updated_at` são datas/hora ISO 8601 com fuso UTC (`Z` ou `+00:00`); `published_at` aceita a mesma forma ou `null` para rascunho.
 
 `collection_id` referencia uma coleção existente. Cada ID em `entry.attachments` corresponde exatamente a um descritor cujo `entry_id` seja aquela entrada; não pode haver descritor ou referência extra. Cada descritor corresponde a um registro binário único, e `filename`/`media_type` coincidem com os metadados do objeto binário. O filename é simples, sem separadores de diretório; MIME type precisa ser `image/*`. O documento fica limitado a 100 mil valores e profundidade 64; há até 10 mil coleções, 100 mil entradas e 256 anexos, além dos limites de bytes CPV1.
 
@@ -97,7 +97,8 @@ Trocar senha cria salt, chave e stream header novos, e regrava o snapshot comple
 
 ## Salvamento, concorrência e durabilidade
 
-- Antes de cifrar, preparar o manifesto uma única vez e validar anexos, tamanho de plaintext e tamanho cifrado. Contar o manifesto em UTF-8 com escaping JSON, seus 5 bytes de enquadramento, cabeçalhos/IDs UTF-8 e payloads dos anexos. O arquivo inclui cabeçalho CPV1, frames de dados e um frame final vazio, cada frame com comprimento e overhead autenticado. Excesso levanta `CapacityExceededError` (em `caderno.vault.model`), com motivo `manifest`, `plaintext`, `file` ou `attachment`, sem publicar o novo arquivo. O leitor mede o plaintext original, sem reserializar JSON para aplicar o limite.
+- Preparar e validar uma vez antes do temporário: schema, conteúdo útil, estrutura, anexos, plaintext e tamanho cifrado. `CapacityExceededError`, exposto por `caderno.vault`, identifica o orçamento em `reason` e informa bytes propostos/permitidos quando aplicável. A UI preserva o editor e não oferece sobrescrita após recusa de capacidade.
+- O hash recusa arquivos acima do teto físico antes da leitura e limita os bytes lidos caso cresçam após `fstat`. Arquivos especiais são recusados sem bloquear; isso não elimina corridas com escritores externos que ignoram o lock.
 - Cada sessão guarda SHA-256 do arquivo completo aberto ou salvo. Esse fingerprint é uma referência de concorrência, não uma proteção criptográfica adicional.
 - Antes de salvar, adquirir um lock advisory por caminho e comparar o fingerprint atual com o esperado. Uma sessão/processo obsoleto recebe `ConcurrentModificationError` e não sobrescreve revisão mais recente.
 - O lock fica num diretório privado por UID sob `tempfile.gettempdir()`, nomeado por hash do caminho normalizado (sem caminho em claro). O aplicativo valida dono/permissões e abre diretório e lock com `O_NOFOLLOW`/`dir_fd`; `flock` serializa escritores cooperantes no mesmo usuário/macOS.
@@ -108,11 +109,9 @@ Trocar senha cria salt, chave e stream header novos, e regrava o snapshot comple
 
 ## Backup e restauração CPV1 — v1
 
-- Exportar backup copia byte a byte o arquivo CPV1 atual. Não recriptografa, não altera salt, stream header, nonce ou ciphertext e não cria manifesto separado. O backup exige a senha que estava vigente quando aquela cópia foi criada; trocar a senha do cofre depois não atualiza backups anteriores.
-- A exportação adquire o lock do cofre e confere o fingerprint da sessão antes e depois da cópia. Grava em temporário exclusivo no diretório de destino, com permissão `0600`, `fsync` do arquivo e publicação por link exclusivo; nunca sobrescreve destino existente. Depois sincroniza o diretório. Alteração concorrente invalida a operação.
-- Restaurar autentica o stream CPV1 completo, confere `TAG_FINAL`, EOF e schema antes de publicar qualquer destino. Depois copia os bytes cifrados originais para um caminho novo e devolve uma sessão aberta para esse caminho. A API não sobrescreve um cofre ativo nem restaura sobre arquivo existente; após sucesso, a UI troca a sessão ativa para a cópia restaurada. Em durabilidade incerta, a UI mantém a sessão anterior e pede que a cópia visível seja aberta para validação.
-- Falha antes da publicação deixa o destino ausente e limpa o temporário. Falha no `fsync` do diretório depois da publicação levanta `DurabilityUncertainError`; o arquivo já pode estar visível. A UI orienta a validar a cópia abrindo-a pelo fluxo normal e mantém a sessão atual.
-- Restaurar uma cópia antiga reverte o conteúdo à revisão daquele backup. CPV1 não detecta rollback; essa limitação permanece explícita. Backup e restauração não mudam o schema nem as primitivas criptográficas.
+Exportação copia o ciphertext byte a byte para um destino novo, sem sobrescrita. Confere o fingerprint da sessão antes e depois da cópia sob lock, sincroniza o temporário privado e publica por link exclusivo. A cópia usa a senha vigente em sua criação; trocar a senha do original não altera backups anteriores.
+
+Restauração autentica o stream inteiro, exige final/EOF/schema válidos e só então copia os bytes originais para arquivo novo. Em sucesso, devolve uma sessão para esse destino. Falha antes da publicação deixa o destino ausente; durabilidade incerta após publicação mantém a cópia visível e exige conferência. A UI mantém a sessão anterior em falhas e ativa a cópia somente após sucesso. Uma senha perdida não permite recuperar o conteúdo; CPV1 não detecta rollback para backup antigo válido.
 
 ## Garantias e limites
 

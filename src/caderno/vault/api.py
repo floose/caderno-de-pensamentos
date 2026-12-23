@@ -10,8 +10,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from .codec import decrypt_file, encrypt_file, new_key
-from .model import ConcurrentModificationError, DurabilityUncertainError, VaultSnapshot
+from .codec import MAX_FILE, _encrypt_prepared_file, _prepare_snapshot, decrypt_file, new_key
+from .model import ConcurrentModificationError, DurabilityUncertainError, InvalidVaultError, VaultSnapshot
 
 
 def _canonical(path) -> Path:
@@ -33,21 +33,36 @@ def _canonical(path) -> Path:
 
 
 def _fingerprint(path: Path) -> bytes:
-    """Hasheia um arquivo regular sem bloquear ao encontrar FIFO/dispositivo."""
+    """Hasheia arquivo regular dentro do teto CPV1; recusa excesso antes da leitura.
+
+    Limita também a leitura se o arquivo crescer após fstat. Arquivos especiais
+    levantam ValueError; tamanho excessivo levanta InvalidVaultError.
+    """
     digest = hashlib.sha256()
     flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags)
     try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
             raise ValueError("O cofre precisa ser um arquivo regular")
+        _check_hash_capacity(metadata.st_size)
         with os.fdopen(descriptor, "rb") as source:
             descriptor = -1
-            for block in iter(lambda: source.read(1024 * 1024), b""):
+            total = 0
+            while block := source.read(min(1024 * 1024, MAX_FILE - total + 1)):
+                total += len(block)
+                _check_hash_capacity(total)
                 digest.update(block)
     finally:
         if descriptor >= 0:
             os.close(descriptor)
     return digest.digest()
+
+
+def _check_hash_capacity(size: int) -> None:
+    """Aplica apenas o teto ao hash; o leitor valida o envelope e o tamanho mínimo."""
+    if size > MAX_FILE:
+        raise InvalidVaultError("Tamanho de arquivo CPV1 inválido")
 
 
 def _lock(path: Path):
@@ -76,12 +91,13 @@ def _write_atomic(path: Path, snapshot: VaultSnapshot, salt: bytes, key: bytes, 
     """Grava somente ciphertext em temporário e publica o arquivo atomicamente."""
     if create and path.exists():
         raise FileExistsError(path)
+    encoded = _prepare_snapshot(snapshot)
     descriptor, temporary = tempfile.mkstemp(prefix=".cpvault-", dir=path.parent)
     try:
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "wb", closefd=True) as output:
             descriptor = -1
-            encrypt_file(output, snapshot, salt, key)
+            _encrypt_prepared_file(output, encoded, salt, key)
         if create:
             os.link(temporary, path, follow_symlinks=False)
             os.unlink(temporary)

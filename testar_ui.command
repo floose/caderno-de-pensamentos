@@ -50,14 +50,15 @@ ln -s "$PATH_PROBE_DIR/real-folder" "$PATH_PROBE_DIR/alias-folder" || fail 'Não
 
 cd "$PROJECT_ROOT" || fail 'Não consegui entrar na pasta do projeto.'
 export PYTHONPATH="$PROJECT_ROOT/src"
+export PYTHONDONTWRITEBYTECODE=1
 unset CADERNO_CONFIG_DIR 2>/dev/null || true
 unset CADERNO_UI_TEST_PROFILE 2>/dev/null || true
 
 printf 'Executando os testes automatizados da UI...\n'
 "$PYTHON_BIN" -m pytest -q \
-    tests/test_ui.py tests/test_ui_notes.py tests/test_preferences.py \
+    tests/test_ui.py tests/test_ui_notes.py tests/test_ui_session_cleanup.py tests/test_preferences.py \
     tests/test_ui_contrast.py tests/test_ui_layout.py tests/test_markdown_preview.py \
-    tests/test_image_attachments.py tests/test_ui_calendar.py
+    tests/test_image_attachments.py tests/test_ui_calendar.py tests/test_ui_write_audit.py
 TEST_STATUS=$?
 if [ "$TEST_STATUS" -ne 0 ]; then
     printf 'Os testes da UI falharam; o aplicativo não será iniciado.\n'
@@ -67,8 +68,27 @@ fi
 
 export CADERNO_CONFIG_DIR="$TEST_DATA_DIR"
 export CADERNO_UI_TEST_PROFILE="$TEST_DATA_DIR"
+if [ "${1:-}" = "--sessao" ]; then
+    "$PYTHON_BIN" scripts/session_ui_smoke.py --result "$TEST_DATA_DIR/session-smoke.json"
+    SESSION_STATUS=$?
+    printf 'Resultado do ensaio da sessão: %s/session-smoke.json\n' "$TEST_DATA_DIR"
+    pause_before_exit
+    exit "$SESSION_STATUS"
+fi
+if [ "${1:-}" = "--integrado" ]; then
+    export CADERNO_PACKAGE_UI_SMOKE_RESULT="$TEST_DATA_DIR/integrated-smoke.txt"
+    "$PYTHON_BIN" scripts/package_ui_smoke.py
+    INTEGRATED_STATUS=$?
+    printf 'Resultado do ensaio integrado: %s\n' "$CADERNO_PACKAGE_UI_SMOKE_RESULT"
+    pause_before_exit
+    exit "$INTEGRATED_STATUS"
+fi
+if [ "${1:-}" = "--limite" ]; then
+    "$PYTHON_BIN" scripts/capacity_scenario.py --profile "$TEST_DATA_DIR" || fail 'Não consegui criar o caderno sintético de capacidade.'
+fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
+printf 'Para testar o alerta de 100 MB úteis, execute ./testar_ui.command --limite. Isso cria um cofre sintético novo próximo do teto; abra com a senha impressa, acrescente 300 letras à nota ativa e use Command+S: deve surgir Limite do caderno excedido, com o rascunho intacto. Remova as letras e salve novamente: deve funcionar. O modo normal não gera esse arquivo grande.\n'
 printf 'Na janela, crie uma coleção pelo +: a entrada do nome e os alertas devem usar diálogos do próprio Caderno, com cores e fontes do tema. Escape cancela a entrada; Enter ou Criar confirma.\n'
 printf 'Associe a coleção a uma nota e informe hashtags como #ideia, #projeto. Tente criar outra coleção com o mesmo nome, inclusive mudando maiúsculas: o popup informa que ela já existe e não a cria.\n'
 printf 'Os seletores de abrir/criar base e coleção devem usar janelas do Caderno. Abrir/criar deve começar na pasta da última base válida; se ela não estiver disponível, deve começar na sua pasta pessoal. No perfil sintético, deve permanecer na pasta indicada no Terminal. Teste navegar por pastas, filtrar bases .cpv e usar Cancelar/Escape; ao criar, informe um nome sem extensão e confirme que .cpv é acrescentado; informe também um nome .txt e confirme que o popup rejeita a extensão. Na pasta de prova impressa acima, tente abrir alias.cpv e entrar em alias-folder: ambos devem ser recusados com alerta, sem abrir nem navegar até o destino. A janela de coleção deve permitir escolher ou cancelar.\n'
@@ -77,13 +97,17 @@ printf 'Ao abrir uma base sintética, digite a senha no campo e pressione Enter:
 printf 'Na base aberta, busque termos de título, coleção, hashtag e conteúdo; a lista deve mostrar notas que contenham todos os termos. Escape limpa a busca; filtrar não deve apagar o rascunho aberto.\n'
 printf 'No editor, clique no seletor de coleção: o modal deve mostrar os nomes das coleções, nunca IDs. Escolha outra coleção, confira o nome no botão, salve e reabra a base para confirmar a persistência da mudança.\n'
 printf 'A janela não deve encolher abaixo da largura mínima. Com uma base aberta, a faixa de estatísticas deve desaparecer e a barra superior/espaçamentos devem ficar compactos, dando mais altura ao editor; ao fechar a base, as estatísticas voltam. No editor, o botão da coleção deve permanecer legível (nomes longos podem quebrar em linhas) e Salvar/Descartar devem ficar inteiros. Ao abrir uma nota salva, confira no topo as datas e horários de criação e última modificação; nota nova só mostra esses dados depois de salvar.\n'
+printf 'Para o ensaio automático na janela real de fechar/trocar base, execute ./testar_ui.command --sessao. Ele usa apenas cofres temporários e verifica cancelamentos, destruição dos widgets, liberação das miniaturas/rótulos e fonte Markdown preservada após salvar/reabrir.\n'
 printf 'Regressão de Fechar base com nota nova: use Command+N, digite título e corpo, expanda a escrita com Control+Command+E e clique Fechar base. Cancelar deve manter o cofre aberto e o rascunho intacto; repetir e escolher Descartar deve fechar o cofre, e a nota não deve existir ao reabrir; criar outra nota, escolher Salvar deve fechar o cofre, e a nota deve existir ao reabrir. Em cada etapa, a janela deve voltar a um estado conhecido e responsivo. Anote se uma nota nova ainda completamente vazia fecha sem diálogo.\n'
 printf 'Abra Filtrar: escolha uma coleção e uma hashtag, aplique e confira que ambos restringem a lista junto com a busca. Use Todas as coleções/hashtags para limpar; Escape cancela sem alterar filtros. Fechar a base limpa os filtros.\n'
 printf 'Abra Ordenar e experimente última edição, data de criação e título em ordem crescente/decrescente. A ordem escolhida deve mudar a lista e voltar ao padrão ao trocar de base.\n'
 printf 'No editor, alterne ☆ Favoritar/★ Favorita, salve e feche/reabra a base: o estado deve persistir. Em Filtrar, marque Somente favoritas e confirme que notas não favoritas somem; desmarque para voltar à lista completa.\n'
-printf 'Markdown: em uma nota sintética, escreva título, negrito, lista, bloco de código e as equações inline $x^2$ e de bloco $$\\sum_{i=0}^{n}i^2$$. Clique Visualizar: a formatação e a equação devem aparecer; HTML script deve ficar invisível, imagens mostram só o texto alternativo e links não abrem navegador. Use uma fórmula não suportada e confirme que os delimitadores ficam visíveis. Clique Editar e confira a fonte intacta; salve, feche e reabra para confirmar que o Markdown original foi preservado. Teste Visualizar durante Expandir escrita e Escape para voltar.\n'
+printf 'Markdown: em uma nota sintética, escreva título, negrito, lista, bloco de código e as equações inline $x^2$ e de bloco $$\\sum_{i=0}^{n}i^2$$. Clique Visualizar: a formatação deve aparecer e as equações devem permanecer como texto com os delimitadores; HTML script deve ficar invisível, imagens mostram só o texto alternativo e links não abrem navegador. Nenhuma expressão deve virar imagem ou ser calculada, inclusive fórmulas complexas e fórmulas dentro de código. Clique Editar e confira a fonte intacta; salve, feche e reabra para confirmar que o Markdown original foi preservado. Teste Visualizar durante Expandir escrita e Escape para voltar.\n'
 printf 'Anexos: selecione uma imagem PNG, JPEG, GIF ou WebP sintética pelo botão Adicionar imagem…; a lista deve mostrar miniatura e nome. Remover deve marcar a alteração no rascunho; Salvar e reabrir deve persistir apenas a imagem no cofre. Tente cancelar a seleção, anexar texto renomeado como .png, arquivo acima de 8 MiB e imagem com dimensões excessivas: cancelamento não altera nada e arquivos inválidos devem ser recusados sem travar. Teste remover e escolher Descartar/Cancelar no diálogo de alterações pendentes.\n'
 printf 'Calendário: abra Calendário, confira o mês da nota ativa e use Mês anterior/Próximo mês; a mudança de mês não deve alterar a lista ou o rascunho. Dias com notas mostram a contagem. Escolha um dia e confirme que só a lista filtra por data de criação local; o editor continua com o rascunho intacto. Combine o filtro com busca, coleção, hashtag e favoritas; Limpar data remove somente o filtro de data. Escape cancela sem alterar o filtro.\n'
+printf 'Eventos reais: execute ./testar_ui.command --integrado para percorrer o calendário e os fluxos completos na janela. Com rascunho aberto, clique novamente na nota ativa, filtre e altere a ordenação: o editor deve manter texto, metadados e imagens, sem abrir confirmação de descarte.\n'
+printf 'Sair com rascunho: repita pelo botão de fechar a janela, pelo menu Sair e por Command+Q. Cancelar deve manter a janela e o texto; Descartar deve fechar sem persistir a edição; Salvar deve fechar e permitir reabrir com a edição. Uma segunda tentativa enquanto o modal está aberto não deve criar outro diálogo.\n'
+printf 'Preview: escreva CADERNO_CODE_0_TOKEN e um trecho entre crases na mesma linha. Visualizar deve manter o identificador literal; Editar e reabrir devem preservar a fonte original.\n'
 printf 'Backup/restauração: com base sintética aberta, escolha Exportar backup…; confirme que o arquivo .cpv é criado e que uma cópia anterior à troca de senha continua usando a senha antiga. Tente exportar para arquivo existente: deve recusar sem sobrescrever. Faça alterações não salvas e teste Salvar, Descartar e Cancelar antes da operação; falha/cancelamento de salvamento deve interromper o backup. Em Restaurar backup…, escolha uma cópia, destino novo e confirme que a janela explica que a base atual permanece no arquivo original e o app passará a usar a nova. Senha errada ou arquivo corrompido deve deixar o destino ausente e manter a base atual aberta; a senha correta restaura uma cópia e troca a sessão ativa. Repita com destino já existente: não deve sobrescrever.\n'
 printf 'No editor, confirme que o botão Expandir escrita indica ⌃⌘E. Use Control+Command+E ou clique nele: navegação, lista e metadados devem sumir e o texto ocupar a altura disponível. As margens laterais devem ter a mesma cor clara do editor, sem retângulo escuro nem linha de contorno ao redor do campo, e incluir a barra de rolagem. Pressione Enter no teclado numérico: deve iniciar uma nova linha, como o Enter principal. O botão deve indicar Voltar ao caderno com o mesmo atalho. Use-o, Escape ou o atalho para restaurar o editor; confirme que as margens e o contorno normal reaparecem e que rascunho e metadados continuam intactos. Teste Salvar expandido e, com título vazio ou hashtag acima de 256 caracteres, confirme que a validação retorna ao campo visível.\n'
 printf 'Exclusão de nota: com uma nota salva selecionada, clique Excluir nota. Cancele a confirmação e verifique que nota e anexo continuam. Edite o título sem salvar, tente excluir e escolha Cancelar no diálogo de alterações: rascunho e nota devem continuar. Repita escolhendo Descartar e confirme a exclusão: a nota e seus anexos devem sumir da base; feche e reabra para conferir. Em outra nota, escolha Salvar no diálogo de alterações antes de confirmar a exclusão; se o salvamento falhar, a exclusão deve ser interrompida.\n'

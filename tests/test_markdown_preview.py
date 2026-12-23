@@ -1,8 +1,5 @@
 from caderno.markdown_preview import (
-    MAX_FORMULA_CHARACTERS,
-    MAX_FORMULA_NESTING,
     MAX_PREVIEW_CHARACTERS,
-    MAX_FORMULAS_PER_PREVIEW,
     MAX_PREVIEW_SEGMENTS,
     PreviewSegment,
     render_markdown,
@@ -41,35 +38,42 @@ def test_raw_html_dangerous_elements_are_not_rendered_or_executed():
     assert "[imagem: anexo]" in visible
 
 
-def test_math_preview_typesets_supported_inline_and_block_equations(tmp_path, monkeypatch):
+def test_formulas_stay_literal_without_math_imports_or_disk_cache(tmp_path, monkeypatch):
+    import builtins
+
+    original_import = builtins.__import__
+
+    def guarded_import(name, *args, **kwargs):
+        assert name.split(".")[0] not in {"matplotlib", "numpy", "pyparsing"}
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", guarded_import)
     monkeypatch.setenv("CADERNO_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.delenv("MPLCONFIGDIR", raising=False)
-    source = r"Inline $\frac{x_1^2}{\sqrt{y}}$" + "\n\n" + "$$\n" + r"\sum_{i=0}^{n}i^2" + "\n$$"
+    source = r"Inline $\frac{x_1^2}{\sqrt{y}}$" + "\n\n$$\n" + r"\sum_{i=0}^{n}i^2" + "\n$$"
 
-    segments = render_markdown(source)
+    visible = _visible_text(render_markdown(source))
 
-    images = [segment.image for segment in segments if segment.image is not None]
-    assert len(images) == 2
-    assert all(image.width > 0 and image.height > 0 for image in images)
-    assert all(image.mode == "RGBA" for image in images)
-    assert (tmp_path / "config" / "Caderno de Pensamentos" / "mathtext").is_dir()
+    assert r"$\frac{x_1^2}{\sqrt{y}}$" in visible
+    assert "$$\n" + r"\sum_{i=0}^{n}i^2" + "\n$$" in visible
+    assert not (tmp_path / "config").exists()
 
 
-def test_unsupported_or_malformed_math_stays_literal(tmp_path, monkeypatch):
-    monkeypatch.setenv("CADERNO_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.delenv("MPLCONFIGDIR", raising=False)
-    source = r"Unsupported $\begin{aligned}x&=1\end{aligned}$ and unfinished $"
+def test_unsupported_unfinished_and_hostile_formulas_are_only_text():
+    formulas = (
+        r"$\begin{aligned}x&=1\end{aligned}$",
+        r"$\genfrac{}{}{100000}{}{a}{b}$",
+        r"$\hspace{1000000}x$",
+        "$" + "{" * 100 + "x" + "}" * 100 + "$",
+        "$x_i*x_j^2$",
+        "unfinished $",
+    )
 
-    segments = render_markdown(source)
-
-    assert source in _visible_text(segments)
-    assert not any(segment.image is not None for segment in segments)
+    for formula in formulas:
+        assert formula in _visible_text(render_markdown(formula))
 
 
-def test_large_preview_and_equations_fall_back_without_losing_source():
+def test_preview_limit_returns_notice_without_losing_stored_source():
     too_large = render_markdown("x" * (MAX_PREVIEW_CHARACTERS + 1))
-    long_formula = "$" + ("x" * (MAX_FORMULA_CHARACTERS + 1)) + "$"
-    nested_formula = "$" + ("{" * (MAX_FORMULA_NESTING + 1)) + "x" + ("}" * (MAX_FORMULA_NESTING + 1)) + "$"
 
     assert too_large == (
         PreviewSegment(
@@ -77,50 +81,46 @@ def test_large_preview_and_equations_fall_back_without_losing_source():
             frozenset({"notice"}),
         ),
     )
-    assert long_formula in _visible_text(render_markdown(long_formula))
-    assert nested_formula in _visible_text(render_markdown(nested_formula))
 
 
-def test_formula_extraction_is_bounded_and_preserves_remaining_source():
-    source = " ".join("$x$" for _ in range(MAX_FORMULAS_PER_PREVIEW + 100))
+def test_many_formulas_remain_literal():
+    source = " ".join("$x_i*x_j$" for _ in range(132))
 
-    segments = render_markdown(source)
-
-    assert sum(segment.image is not None for segment in segments) <= MAX_FORMULAS_PER_PREVIEW
-    assert _visible_text(segments).count("$x$") >= 100
+    assert source in _visible_text(render_markdown(source))
 
 
-def test_html_cannot_forge_internal_formula_marker():
-    segments = render_markdown(
-        '<span data-caderno-math="math_0"></span> real $x^2$'
-    )
+def test_html_cannot_forge_internal_literal_marker():
+    segments = render_markdown('<span data-caderno-literal="literal_0"></span> real $x^2$')
 
-    assert sum(segment.image is not None for segment in segments) == 1
+    assert "real $x^2$" in _visible_text(segments)
+    assert "literal_0" not in _visible_text(segments)
 
 
-def test_dimension_commands_are_rejected_before_rasterization(monkeypatch):
-    import caderno.markdown_preview as preview
-
-    def unexpected_parser_call():
-        raise AssertionError("MathText não deve rasterizar comandos dimensionais")
-
-    monkeypatch.setattr(preview, "_get_mathtext_parser", unexpected_parser_call)
-    source = r"Unsafe $\hspace{1000}x$ stays literal"
+def test_formulas_in_multiline_indented_and_fenced_code_remain_code():
+    source = "`code starts\n$x$ ends`\n\n    $y$\n\n```\n$z$\n```"
 
     segments = render_markdown(source)
 
-    assert source in _visible_text(segments)
-    assert not any(segment.image is not None for segment in segments)
+    for formula in ("$x$", "$y$", "$z$"):
+        assert any(formula in part.text and "code" in part.styles for part in segments)
 
 
-def test_math_is_not_replaced_inside_multiline_or_indented_code():
-    source = "`code starts\n$x$ ends`\n\n    $y$"
+def test_inline_code_pairs_do_not_expose_literal_placeholders():
+    sources = ("`$a_b$`", "`$a$` then `$b$` and $c_d$", "``$a_b$``", "`start\n$x$ end` $y_z$")
+    for source in sources:
+        segments = render_markdown(source)
+        visible = _visible_text(segments)
+        assert "data-caderno" not in visible and "CADERNO_CODE" not in visible
+        assert "$a_b$" in visible or "$a$" in visible or "$x$" in visible
+        assert any("code" in segment.styles for segment in segments)
 
-    segments = render_markdown(source)
 
-    assert "$x$" in _visible_text(segments)
-    assert "$y$" in _visible_text(segments)
-    assert not any(segment.image is not None for segment in segments)
+def test_inline_code_preserves_text_that_matches_old_internal_markers():
+    source = "CADERNO_CODE_0_TOKEN e `codigo` e CADERNO_CODE_1_TOKEN e `$x$`"
+
+    visible = _visible_text(render_markdown(source))
+
+    assert "CADERNO_CODE_0_TOKEN e codigo e CADERNO_CODE_1_TOKEN e $x$" in visible
 
 
 def test_preview_coalesces_and_caps_text_segments():

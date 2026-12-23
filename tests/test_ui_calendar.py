@@ -4,6 +4,8 @@ from unittest.mock import Mock
 
 from caderno import ui
 from caderno.vault import VaultSnapshot
+from test_ui import FakeTextField
+from test_ui_notes import FakeNoteList
 
 
 def note(identifier, created_at, *, collection="collection-a", tag="idea", favorite=False):
@@ -57,11 +59,15 @@ def test_calendar_filter_updates_list_without_replacing_active_draft(monkeypatch
     app.collection_filter_id = None
     app.tag_filter = None
     app.favorites_only = False
-    app.body_editor = Mock()
-    app.body_editor.get.return_value = "draft unchanged"
+    app.body_editor = FakeTextField()
+    app.body_editor.insert("1.0", "draft unchanged")
     app.calendar_button = Mock()
     app.filter_button = Mock()
-    app._populate_note_list = Mock()
+    app.sort_mode = ui.DEFAULT_SORT_MODE
+    app.search_query = ""
+    app.note_list = FakeNoteList()
+    app.note_entry_ids = []
+    app.session.snapshot.document["collections"] = [{"id": "collection-a", "name": "A"}]
     monkeypatch.setattr(
         ui, "ask_calendar",
         lambda _parent, _month, _counts, _selected, callback: callback(("date", chosen)),
@@ -71,7 +77,8 @@ def test_calendar_filter_updates_list_without_replacing_active_draft(monkeypatch
 
     assert app.created_date_filter == chosen
     assert app.body_editor.get() == "draft unchanged"
-    app._populate_note_list.assert_called_once_with()
+    assert app.note_entry_ids == ["synthetic"]
+    assert app.note_list.items == ["synthetic"]
 
 
 def test_calendar_month_navigation_handles_year_boundaries():

@@ -198,6 +198,9 @@ class FakePasswordWindow(FakeDialogWidget):
     def update_idletasks(self):
         pass
 
+    def winfo_reqheight(self):
+        return 220
+
     def geometry(self, value):
         self.geometry_value = value
 
@@ -353,6 +356,16 @@ def test_alert_dialog_uses_theme_tokens_and_dismisses_with_keyboard(monkeypatch)
     assert dialog.window.lifecycle == ["show", "grab", "focus_scheduled"]
     dialog.window.bindings["<Escape>"](None)
     assert dialog.window.destroyed
+
+
+def test_alert_dialog_expands_to_fit_long_capacity_message(monkeypatch):
+    install_dialog_widgets(monkeypatch)
+    monkeypatch.setattr(ui, "make_button", lambda *_args, **_kwargs: FakeDialogWidget())
+    monkeypatch.setattr(FakePasswordWindow, "winfo_reqheight", lambda _self: 480)
+
+    dialog = ui.AlertDialog(FakePasswordParent(), "Limite do caderno excedido", "Mensagem extensa")
+
+    assert dialog.window.geometry_value.startswith("460x480+")
 
 
 def test_alert_dialog_enter_and_window_close_dismiss(monkeypatch):
@@ -1254,6 +1267,66 @@ def test_cancelled_note_switch_restores_previous_selection(monkeypatch):
     app.refresh_notes.assert_not_called()
 
 
+def test_selecting_active_note_does_not_prompt_or_replace_draft(monkeypatch):
+    app = bare_app()
+    app.session = Mock()
+    app.active_entry_id = "entry-old"
+    app.title_entry.value = "Rascunho"
+    ask = Mock(side_effect=AssertionError("seleção repetida não deve abrir modal"))
+    monkeypatch.setattr(ui, "ask_unsaved_changes", ask)
+
+    app.select_entry("entry-old")
+
+    ask.assert_not_called()
+    app.refresh_notes.assert_not_called()
+    assert app.title_entry.value == "Rascunho"
+
+
+def test_pending_confirmation_rejects_reentrant_requests(monkeypatch):
+    app = bare_app()
+    app.session = Mock()
+    app.title_entry.value = "Rascunho"
+
+    def answer(_parent):
+        assert not app._confirm_pending_changes()
+        return "cancel"
+
+    ask = Mock(side_effect=answer)
+    monkeypatch.setattr(ui, "ask_unsaved_changes", ask)
+
+    assert not app._confirm_pending_changes()
+    assert not app._pending_confirmation
+    ask.assert_called_once_with(app.root)
+
+
+@pytest.mark.parametrize("window_system", ["aqua", "x11"])
+def test_close_handlers_route_window_shortcut_and_aqua_menu_to_safe_close(window_system):
+    app = bare_app()
+    app.root = Mock()
+    app.root.tk.call.return_value = window_system
+
+    app._configure_close_handlers()
+
+    app.root.protocol.assert_called_once_with("WM_DELETE_WINDOW", app.close_app)
+    app.root.bind.assert_called_once_with("<Command-q>", app._close_app_shortcut)
+    if window_system == "aqua":
+        app.root.createcommand.assert_called_once_with("::tk::mac::Quit", app.close_app)
+    else:
+        app.root.createcommand.assert_not_called()
+
+
+def test_close_app_rejects_reentrant_request_and_consumes_shortcut():
+    app = bare_app()
+    app.root = Mock()
+    app.close_vault = Mock(side_effect=lambda: not app.close_app())
+
+    assert app._close_app_shortcut() == "break"
+
+    app.close_vault.assert_called_once_with()
+    app.root.destroy.assert_called_once_with()
+    assert not app._closing
+
+
 def test_close_vault_cancel_preserves_session_and_pending_text(monkeypatch):
     app = bare_app()
     app.session = Mock()
@@ -1274,10 +1347,12 @@ def test_closing_app_after_closing_vault_does_not_read_destroyed_editor():
     session = Mock()
     app.session = session
     app.show_locked = Mock()
+    old_title, old_body = app.title_entry, app.body_editor
 
     assert app.close_vault()
-    app.title_entry.get = Mock(side_effect=AssertionError("widget should not be read"))
-    app.body_editor.get = Mock(side_effect=AssertionError("widget should not be read"))
+    assert app.title_entry is app.body_editor is None
+    old_title.get = Mock(side_effect=AssertionError("widget should not be read"))
+    old_body.get = Mock(side_effect=AssertionError("widget should not be read"))
     app.close_app()
 
     app.root.destroy.assert_called_once_with()

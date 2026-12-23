@@ -4,11 +4,32 @@
 
 Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), distribuído como um aplicativo `.app` que aparece no Finder e pode ser aberto sem instalar Python ou dependências. Os textos e anexos ficam em um arquivo de base de dados criptografado, escolhido e aberto pelo aplicativo.
 
-## Resultado da auditoria — 2026-11-04
+## TODO — integridade de segurança e impacto no macOS
 
-Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte passou com **209 testes, sem skips/xfails**, mas o parecer é **reprovado para dados particulares**: foi reproduzido salvamento bem-sucedido de um cofre que não reabre por divergência de limites totais, além de alocação MathText anterior à guarda de pixels. O smoke fonte atingiu timeout com diálogos aninhados; o filtro isolado preservou o rascunho. Ver [`REVISAO_SOL_HIGH.md`](REVISAO_SOL_HIGH.md).
+**Prioridade da próxima etapa, definida em 2026-12-23.** A versão candidata `mvp-20261222` passou 292 testes e os ensaios automatizados descritos no [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md). A assinatura ad hoc atual não contém o entitlement `com.apple.security.app-sandbox`. A auditoria Python tem cobertura parcial. O usuário decidiu prosseguir sem máquina virtual e priorizar a integridade dos arquivos nativos antes da otimização de desempenho e da liberação para dados pessoais.
 
-**Atualização CPV1 — 2026-11-08:** a correção autorizada do limite de escrita/leitura foi aplicada nos limites documentados e aprovada pelo cético. O candidato passou 245 testes; os arquivos aplicados à fonte são idênticos e suas 36 regressões de capacidade passaram novamente na fonte principal. Detalhes em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md). MathText, eventos Tk e validação do `.app` continuam pendentes; o parecer global para uso particular permanece reprovado.
+### Requisito de integridade
+
+Caderno de Pensamentos, bibliotecas nativas carregadas e subprocessos devem preservar arquivos e bibliotecas nativos do macOS, configurações do sistema, arquivos de outros aplicativos e o próprio bundle durante a execução. Leituras e carregamento de bibliotecas necessários ao funcionamento são permitidos. A proteção abrange criação, gravação, truncamento, exclusão, substituição, links, permissões e atributos. Restringir as escritas aos cofres e destinos de backup/restauração explicitamente autorizados, às preferências próprias e aos temporários/locks privados necessários. Imagens importadas são fontes de leitura. Manter a execução offline e sem privilégios administrativos, sem Full Disk Access ou exceções amplas de acesso ao sistema.
+
+### Implementação e validação propostas
+
+- [ ] Inventariar todas as rotas de I/O, incluindo CPV1, UI, preferências, anexos, PyInstaller, Tcl/Tk, Pillow, PyNaCl, filhos e dependências. Documentar destinos permitidos e suas operações. Rejeitar caminhos protegidos mesmo quando selecionados, centralizando a autorização e preservando as garantias de concorrência, publicação atômica e proteção contra links e arquivos especiais.
+- [ ] Preparar uma build experimental com App Sandbox, `com.apple.security.app-sandbox=true`, permissões mínimas, container de dados próprio e assinatura verificável. Confirmar restrição efetiva pelo entitlement e pelo Monitor de Atividade. Executar com SIP ativo e como usuário comum. A autorização do observador de testes para monitorar I/O é independente dos privilégios do Caderno.
+- [ ] Avaliar integração com `NSOpenPanel`/`NSSavePanel` e bookmarks com escopo de segurança, quando necessários para reabertura da última base e destinos externos. Preservar a escolha explícita do usuário, a leitura de imagens e o salvamento atômico com temporário no diretório autorizado, inclusive em backup/restauração. Verificar os acessos auxiliares sem abrir permissão de escrita ampla. Manter o núcleo independente do mecanismo de autorização da UI e o formato CPV1 vigente.
+- [ ] Testar recusas no próprio processo sandboxed, incluindo chamadas nativas de abertura/gravação, truncamento, rename, unlink, mudança de permissões e atributos, escapes por links e caminhos relativos. Usar alvos sintéticos fora do container, comparar bytes/hashes, modos e atributos antes/depois e exigir recusa pelo macOS e preservação integral. Validar também operações legítimas. Nunca usar arquivos nativos reais como alvos de escrita dos ensaios.
+- [ ] Monitorar I/O do processo principal e auxiliares com ferramenta do macOS, como `fs_usage`, desde a inicialização até o encerramento. Classificar leitura, tentativas recusadas, modificações e destinos resolvidos, inclusive `dir_fd` e chamadas nativas. Registrar eventos com atribuição, verificar cobertura e possíveis perdas, preservar logs locais sanitizados. Investigar toda operação inesperada. O app e suas bibliotecas devem ter zero modificações indevidas e zero tentativas inesperadas de escrita fora dos destinos autorizados. Os testes deliberados de recusa devem constar como eventos esperados.
+- [ ] Executar robustez e impacto com dados sintéticos: tamanhos de 1, 10, 50 e 100 MB, 100 ciclos de abertura/fechamento e troca de base, ensaio prolongado de até 8 h, memória residente e tendência após aquecimento/fechamento, CPU, I/O, temporários e processos residuais. Calibrar os limites de execução pelas medições do MVP e recursos disponíveis, sem esgotar RAM ou disco do Mac. Simular falta de espaço em área/volume sintético limitado, falhas de persistência e interrupções apenas dos processos próprios. Conferir preservação, reabertura e limpeza. Fechar todas as janelas de teste.
+- [ ] Auditar versões e vulnerabilidades das dependências Python/nativas. Reexecutar regressões CPV1 com backend real e a suíte completa de 292 casos como baseline, acrescentando as novas regressões, e `testar_ui.command` para todos os fluxos afetados. Reconstruir e conferir manifesto, assinatura/entitlements, GUI empacotada e ZIP/extração. Realizar aceite físico e instalação limpa sem dependências globais.
+- [ ] Aplicar revisão independente pelo cético e produzir relatório de resultados, falhas, limites e ações corretivas. Registrar qualquer falha e continuar trabalho recuperável. Parar e consultar o usuário diante de achado grave que exija decisão. Liberar dados particulares somente após critérios globais cumpridos.
+
+Fontes técnicas para a próxima etapa: [App Sandbox](https://developer.apple.com/documentation/security/protecting-user-data-with-app-sandbox), [acesso a arquivos no App Sandbox](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox), [System Integrity Protection](https://support.apple.com/en-us/102149) e [monitoramento de I/O](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/power_efficiency_guidelines_osx/MinimizingIO.html). As tarefas acima registram o próximo trabalho e ainda não foram implementadas.
+
+## Resultado histórico da auditoria — 2026-11-04
+
+Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte passou com **209 testes, sem skips/xfails**, mas o parecer daquele checkpoint foi **reprovado para dados particulares**: foi reproduzido salvamento bem-sucedido de um cofre que não reabre por divergência de limites totais, além de alocação MathText anterior à guarda de pixels. O smoke fonte atingiu timeout com diálogos aninhados; o filtro isolado preservou o rascunho. Relatório histórico arquivado e recuperável por `git show f3be2c0:REVISAO_SOL_HIGH.md`.
+
+**Atualização CPV1 — 2026-11-08:** a correção autorizada do limite de escrita/leitura foi aplicada nos limites documentados e aprovada pelo cético. O candidato passou 245 testes; os arquivos aplicados à fonte são idênticos e suas 36 regressões de capacidade passaram novamente na fonte principal. Detalhes em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md). Naquele checkpoint, MathText, eventos Tk e validação do `.app` permaneciam pendentes; a retirada de MathText foi posteriormente autorizada; o parecer global para uso particular permanece reprovado.
 
 ## Decisões já tomadas
 
@@ -35,10 +56,10 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 
 ### 1. Fechar requisitos e arquitetura
 
-- [x] Ler o contexto inicial e inspecionar a versão pré-desenvolvida em `dist/`.
+- [x] Ler o contexto inicial e inspecionar o protótipo web anterior, arquivado fora do checkout em 2026-12-23.
 - [x] Escolher macOS e aplicativo `.app` como primeiro alvo.
 - [x] Definir a versão mínima como macOS 14 Sonoma.
-- [x] Produzir e validar a build arm64 anterior do empacotamento `.app` com probes sintéticos de backend e UI; o usuário confirmou o aceite físico com perfil e cofre sintéticos. O aceite físico não cobre as mudanças posteriores; o código atual do calendário ainda não tem validação empacotada concluída.
+- [x] Produzir e validar a build arm64 anterior do empacotamento `.app` com probes sintéticos de backend e UI; o usuário confirmou o aceite físico com perfil e cofre sintéticos. O aceite físico não cobre as mudanças posteriores. A build candidata de 2026-12-22 passou no smoke empacotado, incluindo o calendário.
 - [x] Usar um runtime Python com Tcl/Tk 8.6 incluído; não depender do Tcl/Tk antigo fornecido pelo sistema.
 - [x] Fazer um protótipo curto da interface Tkinter antes de migrar as funções.
 - [x] Definir o fluxo de abertura e seleção de bases descrito abaixo.
@@ -61,7 +82,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Exercitar o backend PyNaCl real com fixtures sintéticas, inclusive um milhão de palavras e imagens.
 - [x] Testar corrupção, salvamento/reabertura e troca de senha pelo backend criptográfico real com fixtures sintéticas; medir Argon2id no runtime Mac atual. Resultados e limites em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
 - [x] Validar automaticamente o ciclo integrado de cofre pela UI Tk empacotada e medir Argon2id no runtime PyInstaller. O probe usa o modal de senha real e gera Enter no campo; o `.app` principal também iniciou em perfil sintético. Naquele marco, interação física e instalação limpa continuavam pendentes; o aceite físico da build anterior foi concluído posteriormente. A instalação limpa continua sendo gate antes de uso com dados pessoais.
-- [x] Integrar o cofre com texto, coleções, hashtags, favoritos, datas, anexos por arquivo e backup/restauração na UI. O calendário está implementado no código, com validação empacotada ainda pendente.
+- [x] Integrar o cofre com texto, coleções, hashtags, favoritos, datas, anexos por arquivo e backup/restauração na UI. O calendário passou no ensaio Tk da fonte e no runtime empacotado de 2026-12-22.
 - [x] Definir backup v1 como cópia CPV1 byte a byte e restauração autenticada para um arquivo novo, sem sobrescrita; migração de versões continua pendente.
 - [ ] Comunicar claramente que uma senha perdida não permite recuperar o conteúdo.
 
@@ -87,11 +108,11 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Aplicar margens laterais na cor do editor ao editor e à barra de rolagem, sem linha de contorno, no modo expandido; restaurar o contorno ao sair e dar suporte a Enter do teclado numérico. Testes unitários e probe Tk real cobrem os estados.
 - [x] Exibir datas de criação e última modificação no editor e proteger botões contra compressão horizontal com largura mínima e quebra de nomes longos de coleção.
 - [x] Adicionar ⌘N para criar nota na coleção selecionada, ⌃⌘E para alternar o modo de foco, o atalho no rótulo do botão, Enter no campo de senha e horário às datas do editor.
-- [x] Implementar editor e visualização Markdown, incluindo blocos de código e equações offline MathText; preservar o corpo Markdown armazenado sem alterar o schema. HTML ativo não é executado, links não navegam e imagens externas não são carregadas; fórmulas fora do subconjunto suportado permanecem literais. Testes cobrem limites, código, conteúdo hostil, fonte e fallback.
+- [x] Implementar editor e visualização Markdown com blocos de código; preservar o corpo armazenado sem alterar o schema. HTML ativo não é executado, links não navegam e imagens externas não são carregadas. Fórmulas permanecem literais, inclusive seus delimitadores. MathText e renderização/listagem de funções matemáticas foram retirados do MVP por decisão do usuário; não há rasterização nem cache de expressões.
 - [x] Implementar inclusão e remoção de imagens PNG, JPEG, GIF e WebP por arquivo, como rascunho e salvamento no mesmo snapshot cifrado da nota. A UI rejeita links simbólicos, arquivos especiais, formato inválido, arquivos acima de 8 MiB e imagens acima de 12 MP; miniaturas ficam apenas em memória. O smoke Tk empacotado verificou seleção, miniatura e persistência sintéticas em 2026-11-02.
 - [ ] Avaliar colagem da área de transferência em um spike separado; Pillow usa `osascript` no macOS para esse caminho, então não integrar sem alternativa empacotada validada.
-- [ ] Concluir validação do calendário baseado na data local de criação: o código callback-based e os testes focados existem, mas o smoke PyInstaller ainda não retornou do fluxo modal. A última tentativa de abrir o smoke atualizado foi interrompida.
-- [ ] Revisar acessibilidade, mensagens de erro e comportamento ao fechar o aplicativo.
+- [x] Concluir a validação automatizada do calendário baseado na data local de criação na fonte e no smoke PyInstaller. Os ensaios de 2026-12-22 retornaram do fluxo modal e preservaram o rascunho.
+- [ ] Revisar acessibilidade e mensagens de erro no aceite físico. O fechamento automatizado por janela, menu Aqua e atalho com as três escolhas de rascunho passou nos dois runtimes.
 
 ### 5. Testar e proteger os dados
 
@@ -99,7 +120,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Cobrir criação, edição, salvamento, reabertura e senha incorreta/correta pela `CadernoApp` em probe Tk empacotado; o probe gera Enter no campo real de senha.
 - [x] Cobrir seleção, validação, rascunho, salvamento/reabertura e preservação dos anexos de outras notas em testes; exercitar o seletor real e persistência no smoke Tk empacotado.
 - [ ] Exercitar anexos com interação física no bundle principal.
-- [ ] Validar o calendário no smoke Tk empacotado: seleção, limpeza e cancelamento devem retornar ao loop; conferir janela fechada, grab liberado, filtro combinado e rascunho preservado. Nove testes focados e a suíte completa de 209 testes passaram; a auditoria comprovou lacunas nessa cobertura e o smoke real continua bloqueado.
+- [x] Validar o calendário no smoke Tk empacotado: seleção, limpeza e cancelamento retornaram ao loop, com janela fechada, grab liberado, filtro combinado e rascunho preservado em 2026-12-22. O aceite físico permanece pendente.
 - [x] Criar testes de regressão para backup/restauração: integridade, ausência de plaintext, senhas antigas, destino existente, cancelamentos, conflitos, symlinks, FIFO, falha de gravação e ativação na UI. Migração continua pendente.
 - [x] Testar no núcleo falha pré-replace, retry e erro simulado de `fsync` do diretório.
 - [x] Cobrir exclusão de nota e anexos, escolhas para rascunho pendente, cancelamento, persistência/reabertura e falha de salvamento; o smoke Tk empacotado também percorre a confirmação real.
@@ -107,7 +128,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [ ] Confirmar que nenhum texto ou imagem em claro é gravado fora do cofre.
 - [x] Testar backup e restauração com fixture sintética pela API, callbacks e janela Tk empacotada.
 - [x] Testar troca de senha real no backend com fixture sintética.
-- [ ] Testar inicialização com a última base presente, ausente ou movida, escolha manual e criação de base; confirmar que senha e chave não são persistidas.
+- [x] Testar na fonte a inicialização com a última base presente, ausente ou movida, escolha manual, senha incorreta e cancelamento; a criação de base passou no integrado fonte/empacotado. O probe de 2026-12-22 confirmou que as preferências persistem somente o caminho. A auditoria global de gravações e o aceite físico da inicialização empacotada permanecem pendentes.
 
 ### 6. Empacotar e validar no macOS
 
@@ -117,7 +138,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [ ] Testar em uma instalação limpa do macOS dentro das versões suportadas.
 - [x] Validar a prova inicial em Apple Silicon no Mac atual. macOS 14, versões antigas e outros Macs ficam adiados para distribuição; instalação limpa permanece pendente e é gate antes de usar dados pessoais.
 - [ ] Verificar abertura por duplo clique no Finder e acesso aos arquivos escolhidos.
-- [x] Medir tamanho da prova inicial (~27 MB no `.app`, ~13 MB no ZIP) e corrigir problemas encontrados. Uma build anterior à integração Markdown/MathText ocupava ~33 MB; a build atual ocupa ~73 MB. Repetir ZIP/extração na build atual continua pendente.
+- [x] Medir tamanho da prova inicial (~27 MB no `.app`, ~13 MB no ZIP) e corrigir problemas encontrados. Uma build anterior à integração Markdown/MathText ocupava ~33 MB; a build histórica com renderização matemática ocupava ~73 MB. A candidata `mvp-20261222` tem ZIP de 20.846.888 bytes, com extração conferida. Aceite físico e instalação limpa continuam pendentes.
 - [ ] Decidir e, se necessário, configurar assinatura Developer ID e notarização Apple.
 - [ ] Preparar instruções de uso, cópia de segurança e atualização do aplicativo.
 
@@ -166,24 +187,56 @@ Os registros abaixo descrevem checkpoints anteriores. O estado vigente está em 
 3. [x] Organizar notas em coleções e hashtags; suportar rascunhos, favoritos persistentes, modo de foco e exibição de datas e horários.
 4. [x] Buscar, filtrar e ordenar notas; editor e visualização Markdown também foram implementados.
 5. [x] Anexar e visualizar imagens pela UI. Calendário implementado no código; smoke empacotado ainda não validado após a mudança para callbacks.
-6. [x] Completar backup/restauração v1; seguem pendentes troca de senha na interface, acessibilidade e comportamento ao fechar o aplicativo.
+6. [x] Completar backup/restauração v1; seguem pendentes troca de senha na interface, acessibilidade e aceite físico do fechamento do aplicativo.
 
-**Ponto de retomada:** a correção do achado alto CPV1 foi concluída e revisada. A próxima entrega sugerida é limpar o ciclo de sessão, seguindo a sequência do MVP abaixo. A implementação dessa sequência ainda não foi iniciada; uso com dados particulares continua reprovado.
+**Ponto de retomada — 2026-12-22:** a candidata `mvp-20261222` foi reconstruída e passou nos ensaios automatizados de sessão, integração Tk fonte/empacotado, capacidade e inicialização. O relatório [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md) registra o pacote, as validações, ocorrências corrigidas e critérios restantes. Uso com dados particulares continua condicionado ao aceite global.
 
 ### Sequência para MVP com dados reais
 
-Consenso com o cético em 2026-11-08. Escopo recomendado: uso individual, offline, em um Mac, arquivo local e CPV1 atual com até 10 MiB de plaintext. Preservar texto, organização, busca, imagens e backup; validar todos os fluxos oferecidos.
+Consenso com o cético em 2026-11-08, atualizado pelo requisito do usuário em 2026-11-14: uso individual, offline, em um Mac, arquivo local e CPV1 com até 100 MB úteis de textos e imagens, sem contar estrutura. O alerta e os limites estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md). Preservar texto, organização, busca, imagens e backup; validar todos os fluxos oferecidos.
 
-1. **Limpar sessão:** remover referências a anexos, miniaturas, rótulos e fórmulas ao fechar ou efetivar troca de base. Cancelar troca mantém a sessão ativa e seu rascunho; não prometer zeroização física da memória.
+1. **Limpar sessão — implementado, PASS gráfico inicial:** liberar anexos, miniaturas, rótulos, widgets e dados do editor ao fechar ou efetivar troca de base. Cancelar troca mantém a sessão ativa e seu rascunho. Não há promessa de zeroização física da memória. Repetir o aceite na build final após as correções desta entrega.
 2. **Estabilizar Tk:** testar navegação/calendário, salvar/descartar/cancelar, erros de capacidade/gravação e fechamento por janela, menu e `⌘Q`. Usar estado real, testes que detectem perda de texto e roteiro na janela em `testar_ui.command`.
 3. **Validar recuperação:** provocar falhas de I/O e encerramento abrupto com cifra real. Deve restar versão anterior ou nova autenticável; criação pode ficar ausente antes de publicar. Resíduos devem ser cifrados, privados e nunca ativados automaticamente; o ensaio não comprova resistência a corte físico de energia.
-4. **Auditar gravações e dependências:** percorrer os fluxos com marcadores sintéticos e conferir destinos gerados, versões e bibliotecas nativas. Não gravar conteúdo em claro fora do cofre nem persistir senha/chave; caminho da última base e cache de fontes são metadados permitidos. Imagens originais e conteúdo copiado explicitamente não são protegidos pelo CPV1.
+4. **Auditar gravações e dependências:** percorrer os fluxos com marcadores sintéticos e conferir destinos gerados, versões e bibliotecas nativas. Não gravar conteúdo em claro fora do cofre nem persistir senha/chave; o caminho da última base é um metadado permitido. Imagens originais e conteúdo copiado explicitamente não são protegidos pelo CPV1.
 5. **Validar a entrega:** suíte completa/revisão cética, build identificável e comprovação da correção no pacote, smoke do `.app`, ZIP/extração e abertura real fora do checkout. Cumprir instalação limpa sem dependências de desenvolvimento; conta nova, sozinha, não testa ausência de Python global.
 6. **Iniciar piloto:** somente após aceite, com dados reais recuperáveis, volume pequeno e backup cifrado restaurado em destino novo. Explicar limites, senha perdida e senhas de backups antigos.
 
-**Escolha ainda pendente do usuário:** recomendamos fórmulas como texto literal no MVP, preservando a fonte e tornando a rasterização inacessível por todas as rotas. Se mantiver renderização MathText, corrigir o orçamento antes da alocação é condição do piloto. Ocultar um botão não retira um caminho executável do escopo; cortes exigem aceitação do usuário.
+**Escopo decidido pelo usuário:** MathText e renderização/listagem de funções matemáticas ficam fora do MVP. Fórmulas existentes continuam literais e a fonte permanece intacta no cofre. Renderizador, cache de expressões e dependências exclusivos foram removidos; Markdown comum, código e anexos de imagens continuam no escopo.
 
-**Critério de liberação:** todos os fluxos oferecidos validados e nenhuma falha conhecida sem mitigação que comprometa confidencialidade, integridade, recuperação ou fechamento seguro nesse escopo. Ampliação de capacidade, nova arquitetura, sincronização, backup automático, colagem e distribuição ampla ficam para depois.
+**Critério de liberação:** todos os fluxos oferecidos validados e nenhuma falha conhecida sem mitigação que comprometa confidencialidade, integridade, recuperação ou fechamento seguro nesse escopo. Capacidade acima de 100 MB úteis, nova arquitetura, sincronização, backup automático, colagem e distribuição ampla ficam para depois.
+
+### Validação histórica da limpeza e do escopo — 2026-11-20
+
+- **268 testes passaram em 320,01 s**, sem skips/xfails, com PyNaCl real. Regressões cobrem fechamento, troca efetiva, cancelamento, falha de autenticação e fórmulas literais em texto/código, incluindo comandos antes rasterizados. Também foi corrigido o pareamento de crases que expunha marcadores internos no preview.
+- Importação fresca e preview passaram com imports de Matplotlib/NumPy/pyparsing proibidos. A build isolada `session-mvp` foi inspecionada: seis módulos equivalentes à fonte e ausência das bibliotecas matemáticas retiradas. NumPy foi excluído explicitamente por ser uma referência opcional de tipos no Pillow. Relatórios em `build/auditoria/session-mvp-pytest.xml` e `session-build-verification.json` no mesmo diretório.
+- O roteiro Tk está em `./testar_ui.command --sessao`. Suas fixtures passaram schema e decodificação; a execução gráfica foi interrompida antes de produzir PASS e continua pendente. O roteiro automatiza entradas/decisões, mantendo widgets reais; não valida digitação física ou o calendário. Não encerrar o aceite da sessão nem liberar dados particulares com base apenas nesta suíte/inspeção.
+
+### Execução histórica dos próximos passos — 2026-12-04
+
+- A suíte passou 285 testes em 437,14 s, sem skips/xfails e com PyNaCl real. O ajuste posterior do isolamento da auditoria passou 101 testes focados. O relatório final `build/auditoria/events-final-pytest.xml`, recuperado na retomada, registra 287 testes, zero falhas, erros ou skips, em 444,88 s.
+- O hash recusa arquivo acima do teto antes de lê-lo e limita a leitura se crescer após `fstat`. O preview preserva textos que coincidiam com marcadores internos. Selecionar novamente a nota ativa não pede descarte nem recria o editor; pedidos reentrantes de confirmação/saída não abrem outro modal.
+- Recuperação: `tests/test_vault_recovery.py` exercita falhas de frame, fsync, replace e durabilidade, com reabertura real. `scripts/recovery_probe.py` executa seis interrupções por SIGKILL em subprocessos sintéticos, antes/depois da publicação e durante a cifra. As versões visíveis autenticaram; resíduos eram privados e não continham os marcadores de texto/imagem/senha selecionados. Não simula corte de energia.
+- A reconstrução final e os probes sem GUI passaram. A inspeção registrou 11 módulos correspondentes à fonte, 87 binários com arm64, pins e referências nativas; a extração do ZIP foi aprovada com 365 arquivos regulares, symlinks preservados e assinatura ad hoc verificada. Arquivos `events-build*` e `events-extraction.json` em `build/auditoria/` guardam as evidências locais. Repetir inspeção e extração quando o pacote for reconstruído.
+- `./testar_ui.command --integrado` foi preparado para calendário, navegação, nove combinações de fechamento por janela/menu/evento Tk de `⌘Q` com Salvar/Descartar/Cancelar e auditoria Python de gravações. Esperado: nenhum rascunho perdido, nenhum modal inesperado, reabertura correta e relatórios PASS. Ainda requer execução gráfica final. Eventos sintéticos não substituem teclado/menu físicos.
+- A auditoria usa cwd e temporários isolados e marcadores selecionados. O hook Python não rastreia I/O nativo nem resolve dir_fd; não é prova de ausência de todo plaintext. O teste em instalação limpa, a interação física e a revisão independente continuam pendentes.
+- Antes de qualquer piloto, conferir restauração de backup novo, preservar dados recuperáveis e comunicar: senha perdida não permite recuperação; backups antigos continuam usando a senha vigente em sua criação. Não iniciar dados reais enquanto houver gates pendentes.
+
+### Consolidação da retomada — 2026-12-22 (histórico)
+
+A inspeção anterior à execução noturna confirmou a árvore local, a coleta de 287 casos da suíte anterior e a identidade do código usado na build de 4 de dezembro. As evidências e a proposta anterior de divisão de commits foram preservadas na versão arquivada do plano. A consolidação autorizada de 2026-12-23 reúne as mudanças correspondentes à árvore completa validada pelo MVP.
+
+### Execução noturna autorizada — 2026-12-22
+
+O relatório [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md) registra a candidata `mvp-20261222`, os comandos, as evidências dos ensaios e os limites restantes. A suíte final passou **292 testes em 411,35 s**, sem falhas, erros ou skips, com cinco regressões adicionais de streams malformados e concorrência entre processos. Os ensaios Tk de sessão, integrado fonte/empacotado, inicialização da fonte e alerta de capacidade nos dois runtimes foram aprovados. A auditoria Python encontrou zero gravações observadas fora dos perfis e zero ocorrências dos marcadores selecionados nos arquivos inspecionados. A inspeção de I/O nativo e a auditoria de vulnerabilidades ainda são pendentes.
+
+O problema de build com diretório relativo foi corrigido e a reconstrução aprovada. O `.app` arm64 e o ZIP estão em `build/macos-arm64/mvp-20261222/`. A identidade da fonte, os 11 módulos, os 87 binários nativos e a assinatura ad hoc foram conferidos. A extração fora do checkout preservou 365 arquivos regulares, symlinks e permissões. O executável principal extraído iniciou e foi encerrado automaticamente no perfil sintético. A interação física, instalação limpa e revisão independente permanecem necessárias para a liberação particular.
+
+O launcher oficial `./testar_ui.command --integrado` passou 172 testes focados, além do ensaio gráfico e da auditoria Python. Os probes empacotados de volume de 100 MB úteis de texto e imagens passaram, incluindo a recusa de um byte excedente. A recompilação do probe auxiliar de imagens incluiu a fixture PNG sintética que faltava na primeira tentativa. Todas as janelas de teste foram encerradas.
+
+Em 2026-12-23, o usuário autorizou consolidar a árvore validada em um checkpoint único do MVP, incluindo o relatório, os testes e o TODO de integridade do sistema. Os artefatos regeneráveis, o protótipo antigo e a revisão histórica foram arquivados em `../Lixo/caderno-de-pensamentos-2026-12-23/`. O pacote, os probes e os relatórios locais foram preservados.
+
+A suíte completa foi reexecutada após a organização e passou 292 casos em 405,85 s, sem falhas, erros ou skips, com backend real. A identidade da fonte e o hash do ZIP foram conferidos. Essa verificação prepara a consolidação do MVP, enquanto a rotina de integridade permanece pendente.
 
 ### Ponto único para testar a UI (macOS)
 
@@ -191,28 +244,30 @@ Na raiz do projeto, dê duplo clique em [`testar_ui.command`](testar_ui.command)
 
 O script usa o Python de `.venv` e mantém um perfil de teste sintético em `/private/tmp`, separado das preferências normais; ele cria e protege a própria subpasta do aplicativo com permissão `0700`, sem alterar a permissão da pasta indicada pelo ambiente. Define `CADERNO_CONFIG_DIR` para isolar preferências e `CADERNO_UI_TEST_PROFILE` para ativar a restrição de criar/abrir cofres dentro do perfil. O perfil persiste entre execuções para testar a lembrança da última base; os diálogos começam nessa pasta e a UI rejeita caminhos externos enquanto esse modo estiver ativo. Essa é uma proteção contra seleção acidental de arquivos reais, não uma sandbox contra hard links criados deliberadamente. Na primeira execução, escolha **Criar base**, salve `teste.cpv` na pasta sugerida e digite/confirme uma senha. Os botões principais devem ter texto escuro sobre verde-claro. Depois de abrir o cofre, **Fechar base** e **Escolher outra base** devem aparecer com texto escuro sobre um fundo neutro claro, inclusive ao passar o ponteiro. Confirme que os textos permanecem inteiros ao redimensionar a janela até o mínimo de 1000 × 620; confira título, busca, navegação e botões. **Novo texto** deve estar legível e desativado sem cofre; depois de abrir, deve ficar ativo. Use `Tab` para percorrer os botões e conferir o indicador de foco.
 
+Para o ensaio focado na janela real, execute `./testar_ui.command --sessao`: o script valida fechar/trocar após imagens, preview e modo expandido, preservação do rascunho ao cancelar, liberação de miniaturas/rótulos, destruição dos widgets antigos e fonte Markdown ao salvar/reabrir. Usa cofres temporários próprios e encerra automaticamente, imprimindo o JSON do resultado. Para conferir visualmente, no modo normal escreva `**negrito**`, `$x_i*x_j$` e um bloco `$$...$$`; Visualizar deve formatar o negrito e mostrar as fórmulas literais. Editar e reabrir devem manter a fonte.
+
 Nos prompts de senha, confira o campo mascarado e os botões **Cancelar** e de ação (**Continuar**, **Confirmar** ou **Abrir base**), com o mesmo tema da janela principal. **Enter** confirma e **Escape** cancela.
 
 Com uma base de teste aberta, use o **+** ao lado de **Coleções** para criar uma coleção. O campo de nome e os alertas devem seguir o tema do Caderno; **Enter/Criar** confirma e **Escape** cancela a entrada. Tente criar outra coleção com o mesmo nome, também variando maiúsculas/minúsculas: deve aparecer um alerta próprio com o nome existente, sem criar a coleção. Use **Novo texto**, preencha título e corpo, escolha a coleção no seletor e digite hashtags separadas por vírgula (por exemplo, `#ideia, #projeto`). Teste **⌘S** e **Escape** enquanto o seletor está focado. Salve pelo botão ou com **⌘S**. Altere o conteúdo ou os metadados e tente fechar a base: o diálogo oferece **Salvar**, **Descartar** e **Cancelar**; cancelar mantém o rascunho, descartar restaura a versão persistida e salvar grava a nota e seus metadados. Feche e reabra a base sintética e confirme que coleção e hashtags continuam na nota. O título é obrigatório; hashtags acima de 256 caracteres devem ser rejeitadas sem perder o rascunho.
 
 Use **Fechar base**, tente abrir com uma senha incorreta e confirme que aparece um erro genérico e a base continua fechada. Repita com a senha correta. Feche o app e dê duplo clique no script outra vez: ele deve encontrar a última base e pedir a senha. Para um arquivo inválido, crie um arquivo de texto na pasta de teste e selecione-o pelo filtro **Todos os arquivos**; a mensagem de erro deve aparecer sem fechar a janela. O diretório usado é exibido no Terminal; não contém dados pessoais e pode ser removido pelo Finder após fechar o aplicativo.
 
-Toda nova tela ou teste de UI deve ser conectado a este ponto único. O smoke empacotado passou anexos, backup/restauração e outras rotas anteriores. O calendário usa callbacks para não bloquear o Tk, mas o smoke empacotado ainda não retornou após a interação; os 9 testes focados passam. O checkpoint com 200 testes e smoke aprovado, a suíte posterior de 207 testes e a build principal arm64 são anteriores ao calendário callback-based. A última tentativa de executar o smoke reconstruído foi interrompida. O aceite físico da build atual, ZIP/extração atual e instalação limpa continuam pendentes.
+Toda nova tela ou teste de UI deve ser conectado a este ponto único. Os ensaios integrados da fonte e da build candidata `mvp-20261222` passaram em 2026-12-22, com calendário, anexos, backup/restauração e fechamento seguro. A extração do ZIP foi conferida e o executável extraído iniciou em perfil sintético. Interação física e instalação limpa continuam pendentes.
 
 #### Interação física com o `.app` atual
 
-Execute os comandos a partir da raiz do repositório. Depois de executar `./scripts/build_macos_app.command`, abra o executável do bundle com um perfil novo e descartável, para manter preferências e bases fora do perfil normal:
+Execute os comandos a partir da raiz do repositório. Abra a candidata validada de 2026-12-22 com um perfil novo e descartável, para manter preferências e bases fora do perfil normal:
 
 ```sh
 set -eu
 TEST_PROFILE=$(mktemp -d /private/tmp/caderno-app-acceptance.XXXXXX)
 [ -d "$TEST_PROFILE" ] || { printf '%s\n' 'Perfil de teste inválido.' >&2; exit 1; }
 CADERNO_CONFIG_DIR="$TEST_PROFILE/config" CADERNO_UI_TEST_PROFILE="$TEST_PROFILE" \
-  build/macos-arm64/dist/Caderno.app/Contents/MacOS/Caderno
+  build/macos-arm64/mvp-20261222/dist/Caderno.app/Contents/MacOS/Caderno
 printf 'Perfil sintético: %s\n' "$TEST_PROFILE"
 ```
 
-Na janela real do bundle, crie uma base sintética, salve uma nota, feche e reabra a base, teste senha incorreta e correta e confira que a janela e os modais permanecem visíveis e responsivos. Teste também Fechar base após expandir a escrita, escolhendo Cancelar, Descartar e Salvar. O perfil restringe a seleção de bases a essa pasta. Depois de fechar o aplicativo, remova manualmente a pasta temporária impressa no Terminal se desejar. O bundle principal existente precede a refatoração atual do calendário; reconstruí-lo e repetir o ciclo físico completo quando o desenvolvimento for retomado.
+Na janela real do bundle, crie uma base sintética, salve uma nota, feche e reabra a base, teste senha incorreta e correta e confira que a janela e os modais permanecem visíveis e responsivos. Teste também Fechar base após expandir a escrita, escolhendo Cancelar, Descartar e Salvar. O perfil restringe a seleção de bases a essa pasta. Depois de fechar o aplicativo, remova manualmente a pasta temporária impressa no Terminal se desejar. O bundle candidato de 2026-12-22 está preservado; repetir o ciclo físico completo.
 
 ### Medição repetível da listagem do seletor
 
@@ -233,28 +288,10 @@ O desenvolvimento está pausado a pedido do usuário. A descrição abaixo não 
 
 **Gate de dados reais:** não usar dados pessoais até o `.app` arm64 e o fluxo integrado serem validados, erros de abertura serem genéricos, backup/restauração e falhas de persistência terem testes, e a UI não guardar senha/chave nem gravar conteúdo em claro fora do cofre.
 
-## Gantt ASCII
-
-Estimativa relativa em semanas de trabalho; não representa datas prometidas. Atualizar os marcadores conforme o progresso real.
-
-```text
-Etapa / Semana                         S1 S2 S3 S4 S5 S6 S7 S8 S9 S10
-Requisitos e arquitetura               ██ ██ .. .. .. .. .. .. .. ..
-Protótipo da interface Tkinter         .. ██ ██ .. .. .. .. .. .. ..
-Formato do cofre e criptografia        .. ██ ██ .. .. .. .. .. .. ..
-Núcleo Python e persistência           .. .. ██ ██ ██ .. .. .. .. ..
-Interface e funções do caderno          .. .. .. ██ ██ ██ ██ .. .. ..
-Testes automatizados e regressões       .. .. .. .. ██ ██ ██ ██ .. ..
-Empacotamento do aplicativo macOS      .. .. .. .. .. .. ██ ██ .. ..
-Validação limpa e ajustes finais        .. .. .. .. .. .. .. ██ ██ ..
-Documentação e pacote de distribuição  .. .. .. .. .. .. .. .. ██ ██
-Legenda: ██ trabalho previsto; .. sem atividade prevista.
-```
-
 ## Acompanhamento
 
 - **Estado atual:** primeira versão restrita a Apple Silicon (`arm64`), macOS 14 Sonoma ou posterior, Tkinter e distribuição inicial para uso próprio/testes.
-- **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown é visualizado localmente sem alterar a fonte; o preview trata código e fórmulas MathText, bloqueia HTML ativo, não navega links e impõe limites ao conteúdo derivado. Exportação e restauração CPV1 estão integradas: a cópia não sobrescreve, restauração cria e ativa um arquivo novo, pede a senha do backup e preserva a base atual em falhas. A UI inclui imagens raster por arquivo como rascunhos, remove anexos dentro do mesmo snapshot cifrado e preserva anexos de outras notas; a colagem da área de transferência foi adiada para avaliação independente. O calendário está implementado como filtro callback-based por data local de criação, com 9 testes focados passando; o smoke empacotado não foi concluído e a última tentativa foi interrompida. Coleção, hashtags e favoritos são editáveis e persistidos, e o fechamento protege alterações pendentes inclusive nos metadados. O checkpoint de 200 testes teve smoke aprovado; a suíte posterior de 207 testes precedeu a refatoração do calendário para callbacks, a auditoria posterior passou 209 testes mas reprovou o uso privado por defeitos confirmados; a build arm64 e os probes CPV1/backup/Argon2id são anteriores à integração atual do calendário. O `.app` principal, aceite físico, ZIP/extração atual e instalação limpa continuam pendentes.
+- **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown é visualizado localmente sem alterar a fonte; o preview trata código e preserva fórmulas como texto literal, bloqueia HTML ativo, não navega links e impõe limites ao conteúdo derivado. Exportação e restauração CPV1 estão integradas: a cópia não sobrescreve, restauração cria e ativa um arquivo novo, pede a senha do backup e preserva a base atual em falhas. A UI inclui imagens raster por arquivo como rascunhos, remove anexos dentro do mesmo snapshot cifrado e preserva anexos de outras notas; a colagem da área de transferência foi adiada para avaliação independente. O calendário está implementado como filtro callback-based por data local de criação. Coleção, hashtags e favoritos são editáveis e persistidos. Os ensaios automatizados integrados da fonte e do pacote candidato de 2026-12-22 passaram. A suíte final passou 292 testes. Aceite físico e instalação limpa permanecem pendentes.
 - **Estado do cofre:** protótipo CPV1 isolado, testado com backend PyNaCl e fixtures sintéticas. Resultados e pendências atuais estão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-- **Próximo marco:** limpar o ciclo de sessão e seguir a sequência do MVP com dados reais, quando solicitado; decidir a apresentação das fórmulas antes de liberar o piloto.
-- **Atualizado em:** 2026-11-14.
+- **Próximo marco:** executar o TODO de integridade de segurança e impacto no macOS, incluindo App Sandbox, teste de bloqueio por bibliotecas nativas e robustez. Concluir auditoria, revisão independente, aceite físico e instalação limpa antes de dados particulares.
+- **Atualizado em:** 2026-12-23.

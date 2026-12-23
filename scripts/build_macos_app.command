@@ -9,7 +9,13 @@ fail() {
 
 PROJECT_ROOT=$(CDPATH= cd "$(dirname "$0")/.." >/dev/null 2>&1 && pwd)
 PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
-BUILD_ROOT="$PROJECT_ROOT/build/macos-arm64"
+BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/macos-arm64}"
+BUILD_ONLY=false
+case "${1:-}" in
+    '') ;;
+    --build-only) BUILD_ONLY=true ;;
+    *) fail 'Uso: scripts/build_macos_app.command [--build-only]' ;;
+esac
 
 if [ "$(uname -s)" != "Darwin" ] || [ "$(uname -m)" != "arm64" ]; then
     fail 'A prova inicial do aplicativo requer macOS em Apple Silicon (arm64).'
@@ -19,16 +25,22 @@ if [ ! -x "$PYTHON_BIN" ]; then
     fail 'Não encontrei o ambiente Python em .venv. Instale requirements.txt antes de empacotar.'
 fi
 
-if ! "$PYTHON_BIN" -c 'import PyInstaller, cffi, matplotlib, nacl, tkinter' >/dev/null 2>&1; then
-    fail 'Faltam PyInstaller, cffi, Matplotlib, PyNaCl ou Tkinter no ambiente .venv.'
+if ! "$PYTHON_BIN" -c 'import PyInstaller, cffi, markdown, nacl, PIL, tkinter' >/dev/null 2>&1; then
+    fail 'Faltam PyInstaller, cffi, Markdown, PyNaCl, Pillow ou Tkinter no ambiente .venv.'
 fi
 
 mkdir -p "$BUILD_ROOT/pyinstaller-config"
+BUILD_ROOT=$(CDPATH= cd "$BUILD_ROOT" && pwd)
 export PYINSTALLER_CONFIG_DIR="$BUILD_ROOT/pyinstaller-config"
+export PYTHONDONTWRITEBYTECODE=1
+"$PYTHON_BIN" "$PROJECT_ROOT/scripts/build_manifest.py" --output "$BUILD_ROOT/build-manifest.json"
 
+# Pillow referencia NumPy opcionalmente; o MVP usa apenas seus buffers de imagem.
 "$PYTHON_BIN" -m PyInstaller \
     --noconfirm --clean --onedir --windowed --name Caderno \
     --paths "$PROJECT_ROOT/src" \
+    --exclude-module matplotlib --exclude-module numpy \
+    --add-data "$BUILD_ROOT/build-manifest.json:." \
     --collect-all nacl --collect-all cffi \
     --distpath "$BUILD_ROOT/dist" \
     --workpath "$BUILD_ROOT/work-app" \
@@ -57,6 +69,8 @@ UI_SMOKE_NAME="CadernoUISmoke"
 "$PYTHON_BIN" -m PyInstaller \
     --noconfirm --clean --onedir --windowed --name "$UI_SMOKE_NAME" \
     --paths "$PROJECT_ROOT/src" \
+    --exclude-module matplotlib --exclude-module numpy \
+    --add-data "$BUILD_ROOT/build-manifest.json:." \
     --collect-all nacl --collect-all cffi \
     --distpath "$BUILD_ROOT/ui-smoke-dist" \
     --workpath "$BUILD_ROOT/work-ui-smoke" \
@@ -83,6 +97,11 @@ file "$TKINTER_BINARY" | grep -q 'arm64' || fail 'Tkinter não foi empacotado pa
 "$BUILD_ROOT/smoke-dist/CadernoVaultProbe/CadernoVaultProbe"
 printf '\nArgon2id no runtime empacotado (3 amostras):\n'
 "$BUILD_ROOT/argon2-dist/CadernoArgon2Probe/CadernoArgon2Probe" --samples 3
+"$PYTHON_BIN" "$PROJECT_ROOT/scripts/build_manifest.py" --output "$BUILD_ROOT/build-manifest.json" --verify
+if [ "$BUILD_ONLY" = true ]; then
+    printf '\nBuild e probes sem GUI concluídos. Aceite gráfico pendente: %s\n' "$APP_BUNDLE"
+    exit 0
+fi
 UI_SMOKE_RESULT="$BUILD_ROOT/ui-smoke-result-$$.txt"
 if ! CADERNO_PACKAGE_UI_SMOKE_RESULT="$UI_SMOKE_RESULT" \
     open -n -W "$BUILD_ROOT/ui-smoke-dist/$UI_SMOKE_NAME.app"; then

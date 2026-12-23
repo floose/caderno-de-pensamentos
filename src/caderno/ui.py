@@ -13,7 +13,7 @@ if __package__:
     from .markdown_preview import render_markdown
     from .image_attachments import load_image_attachment, thumbnail_for_bytes
     from .vault import (
-        DurabilityUncertainError, VaultSession, VaultSnapshot,
+        CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
     )
 else:
@@ -21,7 +21,7 @@ else:
     from markdown_preview import render_markdown
     from image_attachments import load_image_attachment, thumbnail_for_bytes
     from vault import (
-        DurabilityUncertainError, VaultSession, VaultSnapshot,
+        CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
     )
 
@@ -371,6 +371,7 @@ class AlertDialog:
     def _center_on_parent(self, parent):
         self.window.update_idletasks()
         width, height = THEME.layout.alert_dialog_size
+        height = max(height, self.window.winfo_reqheight())
         x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
         y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
         self.window.geometry(f"{width}x{height}+{x}+{y}")
@@ -1329,7 +1330,7 @@ class CadernoApp:
         root.geometry(f"{THEME.layout.window_size[0]}x{THEME.layout.window_size[1]}")
         root.minsize(*THEME.layout.minimum_window_size)
         root.configure(bg=THEME.paper)
-        root.protocol("WM_DELETE_WINDOW", self.close_app)
+        self._configure_close_handlers()
         root.bind("<Command-n>", self._new_entry_shortcut)
         root.bind("<Control-Command-e>", self._toggle_note_focus_shortcut)
         configure_fonts()
@@ -1339,6 +1340,17 @@ class CadernoApp:
         build_main_panel(shell, self)
         self.show_locked()
         self._restore_binding = root.bind("<Map>", self._restore_after_map, add="+")
+
+    def _configure_close_handlers(self):
+        """Encaminha janela, atalho e menu Aqua ao mesmo fechamento com rascunho."""
+        self.root.protocol("WM_DELETE_WINDOW", self.close_app)
+        self.root.bind("<Command-q>", self._close_app_shortcut)
+        if self.root.tk.call("tk", "windowingsystem") == "aqua":
+            self.root.createcommand("::tk::mac::Quit", self.close_app)
+
+    def _close_app_shortcut(self, _event=None):
+        self.close_app()
+        return "break"
 
     def _restore_after_map(self, event):
         """Só inicia a restauração depois que a janela principal foi mapeada."""
@@ -1467,13 +1479,53 @@ class CadernoApp:
             show_alert(self.root, "Base aberta", "A base está aberta, mas não foi possível lembrar este caminho.")
 
     def _activate(self, session: VaultSession):
-        if self.session is not None:
-            self.session.close()
+        """Efetiva uma abertura já confirmada e libera os dados da sessão anterior."""
+        self._release_session_references()
         self.session = session
-        self.new_entry_collection_id = None
         self._reset_search_for_locked_view()
         self.active_entry_id = self._first_entry_id(session.snapshot.document)
         self.show_unlocked(session)
+
+    def _release_session_references(self):
+        """Fecha a sessão e solta dados e widgets do editor, sem prometer zeroização.
+
+        Deve ser chamada somente após confirmar alterações pendentes. A próxima
+        renderização destrói os widgets antigos; cancelar uma troca não chega aqui.
+        """
+        if self.focus_mode:
+            self.exit_note_focus()
+        if self.session is not None:
+            self.session.close()
+        self.session = None
+        self.active_entry_id = None
+        self.saved_title = self.saved_body = ""
+        self.saved_collection_id = None
+        self.saved_tags = []
+        self.favorite_choice = self.saved_favorite = False
+        self.new_entry_collection_id = None
+        self.editor_metadata_ready = False
+        self.editor_attachments = []
+        self.saved_editor_attachments = ()
+        self.attachment_photo_refs = []
+        self.collection_options = []
+        self.collection_id_by_label = {}
+        self.note_entry_ids = []
+        self._focus_pack_info = {}
+        self._release_editor_widgets()
+
+    def _release_editor_widgets(self):
+        """Remove os ponteiros para widgets e variáveis Tk que exibiam dados do cofre."""
+        for name in (
+            "title_entry", "body_editor", "body_preview", "tags_entry", "title_dates",
+            "collection_choice", "collection_selector", "favorite_button", "note_list",
+            "editor_panel", "note_list_panel", "title_header", "metadata_panel",
+            "body_header", "body_label", "body_mode_button", "focus_button",
+            "body_frame", "body_scrollbar", "preview_scrollbar", "editor_actions",
+            "delete_entry_button", "attachment_panel", "attachment_canvas",
+            "attachment_list", "attachment_window",
+        ):
+            setattr(self, name, None)
+        self.body_mode = "edit"
 
     def show_locked(self):
         self.status.configure(text="●  Nenhuma base aberta", fg=THEME.locked_status)
@@ -1804,6 +1856,9 @@ class CadernoApp:
         try:
             snapshot = VaultSnapshot(document, current_snapshot.attachments)
             self.session.save(snapshot)
+        except CapacityExceededError as error:
+            self._show_capacity_alert(error)
+            return False
         except DurabilityUncertainError:
             self.update_summary(self.session.snapshot.document)
             self._render_collection_list()
@@ -2040,7 +2095,6 @@ class CadernoApp:
         self.body_editor.bind("<KP_Enter>", self._insert_note_newline)
         self.body_preview = None
         self.preview_scrollbar = None
-        self.preview_images = []
         for widget in (
             self.title_entry, self.tags_entry, self.collection_selector,
             self.favorite_button, self.body_editor,
@@ -2221,7 +2275,6 @@ class CadernoApp:
             "list": {"foreground": THEME.green},
             "rule": {"foreground": THEME.muted},
             "notice": {"foreground": THEME.muted, "font": THEME.font_label},
-            "math_fallback": {"font": THEME.font_fixed, "foreground": THEME.muted},
         }
         for level in range(1, 7):
             styles[f"heading{level}"] = {"font": (*THEME.font_heading[:2], "bold")}
@@ -2229,23 +2282,14 @@ class CadernoApp:
             self.body_preview.tag_configure(name, **options)
 
     def _populate_body_preview(self):
-        from PIL import ImageTk
-
-        self.preview_images = []
         self.body_preview.configure(state="normal")
         self.body_preview.delete("1.0", "end")
         for segment in render_markdown(self.body_editor.get("1.0", "end-1c")):
-            if segment.image is not None:
-                image = ImageTk.PhotoImage(segment.image, master=self.body_preview)
-                self.preview_images.append(image)
-                self.body_preview.image_create("end", image=image)
-                self.body_preview.insert("end", "\n" if "math" in segment.styles else "")
-            else:
-                start = self.body_preview.index("end-1c")
-                self.body_preview.insert("end", segment.text)
-                end = self.body_preview.index("end-1c")
-                for style in segment.styles:
-                    self.body_preview.tag_add(style, start, end)
+            start = self.body_preview.index("end-1c")
+            self.body_preview.insert("end", segment.text)
+            end = self.body_preview.index("end-1c")
+            for style in segment.styles:
+                self.body_preview.tag_add(style, start, end)
         self.body_preview.configure(state="disabled")
 
     def _render_editor_actions(self):
@@ -2410,6 +2454,8 @@ class CadernoApp:
         return options
 
     def _select_list_entry(self, _event=None):
+        if self.session is None or self.note_list is None:
+            return
         selection = self.note_list.curselection()
         if selection and selection[0] < len(self.note_entry_ids):
             self.select_entry(self.note_entry_ids[selection[0]])
@@ -2419,15 +2465,13 @@ class CadernoApp:
         return "break"
 
     def _cancel_edit_shortcut(self, _event=None):
-        if self._has_pending_changes():
-            choice = ask_unsaved_changes(self.root)
-            if choice == "save":
-                self.save_entry()
-            elif choice == "discard":
-                self.discard_editor_changes()
+        self._confirm_pending_changes()
         return "break"
 
     def select_entry(self, entry_id):
+        """Troca de nota após resolver rascunho; seleção repetida preserva o editor."""
+        if self.session is None or entry_id == self.active_entry_id:
+            return
         current_id = self.active_entry_id
         if not self._confirm_pending_changes():
             self.note_list.selection_clear(0, "end")
@@ -2475,9 +2519,16 @@ class CadernoApp:
         return content_changed or metadata_changed or attachments_changed
 
     def _confirm_pending_changes(self):
+        """Resolve o rascunho uma vez; eventos reentrantes não abrem outro modal."""
+        if getattr(self, "_pending_confirmation", False):
+            return False
         if not self._has_pending_changes():
             return True
-        choice = ask_unsaved_changes(self.root)
+        self._pending_confirmation = True
+        try:
+            choice = ask_unsaved_changes(self.root)
+        finally:
+            self._pending_confirmation = False
         if choice == "save":
             return self.save_entry()
         if choice == "discard":
@@ -2509,6 +2560,9 @@ class CadernoApp:
         attachments = tuple(item for item in snapshot.attachments if item.id not in removed_ids)
         try:
             self.session.save(VaultSnapshot(document, attachments))
+        except CapacityExceededError as error:
+            self._show_capacity_alert(error)
+            return False
         except DurabilityUncertainError:
             self._finish_entry_deletion()
             show_alert(self.root, "Gravação incerta", "A exclusão está visível no arquivo, mas a confirmação de durabilidade falhou. Confira a base antes de fechar o aplicativo.")
@@ -2553,6 +2607,9 @@ class CadernoApp:
         updated_snapshot = self._snapshot_with_editor_attachments(snapshot, document, entry)
         try:
             self.session.save(updated_snapshot)
+        except CapacityExceededError as error:
+            self._show_capacity_alert(error)
+            return False
         except DurabilityUncertainError:
             self._mark_entry_saved(entry, title, body)
             show_alert(
@@ -2571,6 +2628,29 @@ class CadernoApp:
             return False
         self._mark_entry_saved(entry, title, body)
         return True
+
+    def _show_capacity_alert(self, error: CapacityExceededError):
+        """Explica o orçamento excedido sem alterar o editor nem oferecer sobrescrita."""
+        if error.reason == "content":
+            budget = f" de {error.limit_bytes / 1_000_000:g} MB" if error.limit_bytes is not None else ""
+            message = f"O caderno ultrapassa o limite{budget} de textos e imagens. "
+            message += "Reduza os textos ou remova imagens e tente salvar novamente."
+        elif error.reason == "structure":
+            message = (
+                "A organização interna do caderno excede seu limite adicional. "
+                "Esse limite é separado do orçamento de textos e imagens. "
+                "Reduza metadados ou simplifique os textos e tente novamente."
+            )
+        elif error.reason == "attachment":
+            message = "Há imagens demais ou grandes demais. Remova imagens ou use arquivos menores."
+        else:
+            message = "O tamanho total do caderno excede o limite permitido. Reduza seu conteúdo."
+        if error.actual_bytes is not None and error.limit_bytes is not None:
+            actual = f"{error.actual_bytes:,}".replace(",", " ")
+            limit = f"{error.limit_bytes:,}".replace(",", " ")
+            message += f"\n\nTamanho proposto neste limite: {actual} bytes. Limite: {limit} bytes."
+        message += "\n\nEsta tentativa não alterou o arquivo. O conteúdo do editor foi mantido."
+        show_alert(self.root, "Limite do caderno excedido", message)
 
     def _snapshot_with_editor_attachments(self, snapshot, document, entry):
         """Substitui os anexos desta nota sem tocar os das demais notas."""
@@ -2682,16 +2762,7 @@ class CadernoApp:
         """Fecha a sessão e descarta as referências mantidas pela interface."""
         if not self._confirm_pending_changes():
             return False
-        if self.focus_mode:
-            self.exit_note_focus()
-        if self.session is not None:
-            self.session.close()
-            self.session = None
-        self.active_entry_id = None
-        self.saved_title = self.saved_body = ""
-        self.saved_collection_id = None
-        self.saved_tags = []
-        self.editor_metadata_ready = False
+        self._release_session_references()
         self.show_locked()
         return True
 
@@ -2778,9 +2849,17 @@ class CadernoApp:
         )
 
     def close_app(self):
-        if not self.close_vault():
-            return
-        self.root.destroy()
+        """Fecha somente após resolver o rascunho, sem duplicar pedidos reentrantes."""
+        if getattr(self, "_closing", False):
+            return False
+        self._closing = True
+        try:
+            if not self.close_vault():
+                return False
+            self.root.destroy()
+            return True
+        finally:
+            self._closing = False
 
     def restore_last_vault(self):
         path = load_last_vault()

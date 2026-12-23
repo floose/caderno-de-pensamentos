@@ -270,6 +270,68 @@ def test_short_file_is_rejected_before_kdf_or_backend_import(tmp_path):
         decrypt_file(str(target), "password")
 
 
+@pytest.mark.parametrize("operation", ["open", "restore"])
+def test_oversized_vault_is_rejected_before_hashing_or_decrypting(tmp_path, monkeypatch, operation):
+    """Arquivos esparsos acima do teto não são lidos nem passam pela KDF."""
+    from unittest.mock import Mock
+    from caderno.vault import api, codec
+
+    source = tmp_path / "oversized.cpv"
+    destination = tmp_path / "restored.cpv"
+    with source.open("wb") as output:
+        output.truncate(codec.MAX_FILE + 1)
+    reader = Mock(side_effect=AssertionError("arquivo acima do teto não deve ser lido"))
+    decrypt = Mock(side_effect=AssertionError("arquivo acima do teto não deve ser decifrado"))
+    monkeypatch.setattr(api.os, "fdopen", reader)
+    monkeypatch.setattr(api, "decrypt_file", decrypt)
+
+    with pytest.raises(InvalidVaultError):
+        if operation == "open":
+            api.open_vault(source, "synthetic-password")
+        else:
+            api.restore_backup(source, destination, "synthetic-password")
+
+    reader.assert_not_called()
+    decrypt.assert_not_called()
+    assert not destination.exists()
+
+
+def test_fingerprint_bounds_reads_if_file_grows_after_stat(tmp_path, monkeypatch):
+    """Mesmo com stat obsoleto, o hash lê no máximo teto+1 e rejeita crescimento."""
+    from types import SimpleNamespace
+    from caderno.vault import api
+
+    path = tmp_path / "growing.cpv"
+    path.write_bytes(b"x" * 32)
+    real_fdopen = api.os.fdopen
+    metadata = path.stat()
+    reads = []
+
+    class ObservedFile:
+        def __init__(self, descriptor, mode):
+            self.file = real_fdopen(descriptor, mode)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            self.file.close()
+
+        def read(self, size):
+            data = self.file.read(size)
+            reads.append(len(data))
+            return data
+
+    monkeypatch.setattr(api, "MAX_FILE", 8)
+    monkeypatch.setattr(api.os, "fstat", lambda _fd: SimpleNamespace(st_mode=metadata.st_mode, st_size=0))
+    monkeypatch.setattr(api.os, "fdopen", ObservedFile)
+
+    with pytest.raises(InvalidVaultError):
+        api._fingerprint(path)
+
+    assert sum(reads) == 9
+
+
 @pytest.mark.parametrize(
     ("field", "invalid_value"),
     [("kdf", 2), ("stream", 2), ("flags", 1), ("opslimit", 4), ("memlimit", 64 * 1024 * 1024)],
@@ -306,7 +368,7 @@ def test_create_no_overwrite_stale_session_and_failed_replace(tmp_path, monkeypa
     import caderno.vault.api as api
 
     monkeypatch.setattr(api, "new_key", lambda password: (b"s" * 16, b"k" * 32))
-    monkeypatch.setattr(api, "encrypt_file", lambda output, snapshot, salt, key: output.write(b"CPV test"))
+    monkeypatch.setattr(api, "_encrypt_prepared_file", lambda output, encoded, salt, key: output.write(b"CPV test"))
     target = tmp_path / "test.cpv"
     session = api.create_vault(target, "password", fixture_snapshot())
     assert not hasattr(session, "_password")
@@ -330,7 +392,7 @@ def test_create_race_preserves_destination_created_before_atomic_link(tmp_path, 
     import caderno.vault.api as api
 
     monkeypatch.setattr(api, "new_key", lambda password: (b"s" * 16, b"k" * 32))
-    monkeypatch.setattr(api, "encrypt_file", lambda output, snapshot, salt, key: output.write(b"synthetic ciphertext"))
+    monkeypatch.setattr(api, "_encrypt_prepared_file", lambda output, encoded, salt, key: output.write(b"synthetic ciphertext"))
     target = tmp_path / "race.cpv"
     sentinel = b"file created by a competing writer"
     real_link = api.os.link
@@ -353,7 +415,7 @@ def test_post_replace_directory_fsync_failure_updates_session(tmp_path, monkeypa
     import caderno.vault.api as api
 
     monkeypatch.setattr(api, "new_key", lambda password: (b"s" * 16, b"k" * 32))
-    monkeypatch.setattr(api, "encrypt_file", lambda output, snapshot, salt, key: output.write(key[:4]))
+    monkeypatch.setattr(api, "_encrypt_prepared_file", lambda output, encoded, salt, key: output.write(key[:4]))
     target = tmp_path / "durability.cpv"
     session = api.create_vault(target, "password", fixture_snapshot())
     original_snapshot = session.snapshot
@@ -574,6 +636,57 @@ def test_crypto_backend_rejects_tampered_stream_without_publishing_snapshot(tmp_
         with pytest.raises(expected_error):
             api.open_vault(target, "senha de teste")
         assert published == []
+
+
+def _authenticated_frames(salt, key, messages):
+    """Produz frames de teste autenticados pelo secretstream real."""
+    from caderno.vault import codec
+
+    bindings, _ = codec._bindings()
+    aad, _, state = codec._header(salt, key)
+    frames = []
+    for payload, tag in messages:
+        ciphertext = bindings.crypto_secretstream_xchacha20poly1305_push(state, payload, aad, tag)
+        frames.append(struct.pack(">I", len(ciphertext)) + ciphertext)
+    return aad, frames
+
+
+@pytest.mark.parametrize("case", ["invalid-schema", "reordered", "duplicated", "nonempty-final"])
+def test_authenticated_malformed_stream_never_publishes_session(tmp_path, monkeypatch, case):
+    """Rejeita corrupção de sequência e registros autenticados inválidos pela API real."""
+    from caderno.vault import api, codec
+
+    password = "synthetic-stream-test-password"
+    salt, key = codec.new_key(password)
+    bindings, _ = codec._bindings()
+    message = bindings.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE
+    final = bindings.crypto_secretstream_xchacha20poly1305_TAG_FINAL
+    if case == "invalid-schema":
+        document = fixture_snapshot().document
+        document["schema_version"] = 2
+        manifest = json.dumps({"document": document, "attachments": []}).encode("utf-8")
+        raw = b"\x01" + struct.pack(">I", len(manifest)) + manifest
+        aad, frames = _authenticated_frames(salt, key, [(raw, message), (b"", final)])
+        expected = InvalidVaultError
+    elif case == "nonempty-final":
+        aad, frames = _authenticated_frames(salt, key, [(b"invalid final", final)])
+        expected = AuthenticationError
+    else:
+        aad, frames = _authenticated_frames(salt, key, [(b"first", message), (b"second", message), (b"", final)])
+        frames = [frames[1], frames[0], frames[2]] if case == "reordered" else [frames[0], *frames]
+        expected = AuthenticationError
+    source = tmp_path / "malformed.cpv"
+    destination = tmp_path / "restored.cpv"
+    encrypted = aad + b"".join(frames)
+    source.write_bytes(encrypted)
+    published = []
+    monkeypatch.setattr(api, "VaultSession", lambda *args, **kwargs: published.append(args))
+    with pytest.raises(expected):
+        api.open_vault(source, password)
+    with pytest.raises(expected):
+        api.restore_backup(source, destination, password)
+    assert not published and not destination.exists()
+    assert source.read_bytes() == encrypted
 
 
 def test_crypto_backend_saves_changes_and_reopens_file(tmp_path):

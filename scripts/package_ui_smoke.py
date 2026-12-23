@@ -145,134 +145,21 @@ def _exercise_image_attachments(app, profile: Path) -> None:
 
 
 def _exercise_calendar(app) -> None:
-    """Navega mês, filtra e limpa a data sem substituir rascunho no Tk real."""
-    entry = app._active_entry()
-    created_date = ui.local_created_date(entry)
-    original_body = app.body_editor.get("1.0", "end-1c")
-    app.body_editor.insert("end", "\nrascunho de calendário")
-    draft = app.body_editor.get("1.0", "end-1c")
-    original_dialog = ui.ask_calendar
+    from ui_event_checks import exercise_calendar
 
-    dialogs = []
-
-    def completion(parent, label, callback):
-        def finish(result):
-            _trace_calendar_result(label, callback)(result)
-            _mark_smoke_progress(f"calendário: quit {label} agendado")
-
-            def quit_loop():
-                _mark_smoke_progress(f"calendário: timer quit {label} iniciou")
-                parent.quit()
-                _mark_smoke_progress(f"calendário: timer quit {label} retornou")
-
-            parent.after(1, quit_loop)
-
-        return finish
-
-    def select_day(parent, month, counts, selected, on_result):
-        dialog = ui.CalendarDialog(
-            parent, month, counts, selected,
-            completion(parent, "seleção", on_result),
-        )
-        dialogs.append(dialog)
-        assert counts[created_date] >= 1
-
-        def navigate_and_select():
-            _mark_smoke_progress("calendário: navegando mês anterior")
-            dialog.previous_button.invoke()
-            _mark_smoke_progress("calendário: voltando ao mês inicial")
-            dialog.next_button.invoke()
-            _mark_smoke_progress("calendário: selecionando dia")
-            dialog.day_buttons[created_date.day].invoke()
-            _mark_smoke_progress("calendário: botão de dia retornou")
-
-        dialog.window.after(50, navigate_and_select)
-        _mark_smoke_progress("calendário: modal criado")
-
-    def clear_day(parent, month, counts, selected, on_result):
-        dialog = ui.CalendarDialog(
-            parent, month, counts, selected,
-            completion(parent, "limpeza", on_result),
-        )
-        dialogs.append(dialog)
-        dialog.window.after(50, dialog.clear_button.invoke)
-
-    def cancel_day(parent, month, counts, selected, on_result):
-        dialog = ui.CalendarDialog(
-            parent, month, counts, selected,
-            completion(parent, "cancelamento", on_result),
-        )
-        dialogs.append(dialog)
-        dialog.window.after(50, dialog.cancel)
-
-    def run_action(parent, label, predicate):
-        timed_out = []
-        timeout_id = parent.after(5000, lambda: (timed_out.append(True), parent.quit()))
-        _mark_smoke_progress(f"calendário: mainloop {label} iniciou")
-        parent.mainloop()
-        _mark_smoke_progress(f"calendário: mainloop {label} retornou")
-        if parent.winfo_exists():
-            parent.after_cancel(timeout_id)
-        assert not timed_out, f"timeout no callback do calendário: {label}"
-        assert predicate(), f"callback do calendário não atualizou: {label}"
-        _mark_smoke_progress(f"calendário: callback {label} confirmado")
-        dialog = dialogs[-1]
-        exists = dialog.window.winfo_exists()
-        _mark_smoke_progress(f"calendário: janela {label} existe={exists}")
-        assert not exists
-        current_grab = parent.grab_current()
-        current_path = getattr(current_grab, "_w", None)
-        _mark_smoke_progress(f"calendário: grab {label}={current_path}")
-        assert current_grab is None or current_grab._w != dialog.window._w
-        _mark_smoke_progress(f"calendário: {label} retornou")
-
-    try:
-        ui.ask_calendar = select_day
-        app.choose_calendar()
-        run_action(app.root, "seleção", lambda: app.created_date_filter == created_date)
-        assert app.created_date_filter == created_date
-        assert app.active_entry_id == entry["id"]
-        expected_ids = {
-            item["id"] for item in app.session.snapshot.document["entries"]
-            if ui.local_created_date(item) == created_date
-        }
-        assert set(app.note_entry_ids) == expected_ids
-        assert app.body_editor.get("1.0", "end-1c") == draft
-        ui.ask_calendar = cancel_day
-        app.choose_calendar()
-        run_action(app.root, "cancelamento", lambda: dialogs[-1].completed)
-        assert app.created_date_filter == created_date
-        assert app.body_editor.get("1.0", "end-1c") == draft
-        ui.ask_calendar = clear_day
-        app.choose_calendar()
-        run_action(app.root, "limpeza", lambda: app.created_date_filter is None)
-        assert app.created_date_filter is None
-        assert app.body_editor.get("1.0", "end-1c") == draft
-    finally:
-        ui.ask_calendar = original_dialog
-    app.body_editor.delete("1.0", "end")
-    app.body_editor.insert("1.0", original_body)
-
-
-def _trace_calendar_result(label, callback):
-    """Registra entrada e saída do callback no smoke empacotado."""
-    def traced(result):
-        _mark_smoke_progress(f"calendário: callback {label} iniciou: {result!r}")
-        callback(result)
-        _mark_smoke_progress(f"calendário: callback {label} terminou")
-
-    return traced
+    exercise_calendar(app)
 
 
 def _exercise_markdown_preview(app) -> None:
-    """Confirma preview, MathText e preservação exata da fonte no editor real."""
+    """Confirma Markdown, fórmulas literais e fonte intacta no editor real."""
     source = app.body_editor.get("1.0", "end-1c")
     app.toggle_body_preview()
     app.root.update()
     visible = app.body_preview.get("1.0", "end-1c")
     assert "print('sintético')" in visible
     assert "código perigoso" not in visible
-    assert app.body_preview.image_names()
+    assert "$x^2$" in visible
+    assert not app.body_preview.image_names()
     app.enter_note_focus()
     assert app.focus_mode
     assert app._exit_focus_shortcut() == "break"
@@ -631,13 +518,22 @@ def _password_answer_with_enter(password: str):
 
 def main() -> None:
     """Executa o fluxo sintético e grava o resultado para o build windowed."""
-    result_path = Path(os.environ["CADERNO_PACKAGE_UI_SMOKE_RESULT"])
+    result_path = Path(os.environ["CADERNO_PACKAGE_UI_SMOKE_RESULT"]).resolve()
     result_path.with_name(f"{result_path.stem}-progress.txt").write_text(
         "", encoding="utf-8",
     )
     try:
         with TemporaryDirectory(prefix="caderno-package-ui-smoke-", dir="/private/tmp") as directory:
-            _run_ui_flow(Path(directory))
+            profile = Path(directory)
+            from ui_write_audit import isolated_write_profile, write_report
+            progress = result_path.with_name(f"{result_path.stem}-progress.txt")
+            with isolated_write_profile(profile, (result_path, progress)) as audit:
+                try:
+                    _run_ui_flow(profile)
+                    from ui_event_checks import exercise_close_routes
+                    _run_smoke_stage("fechamento janela/menu/atalho", lambda: exercise_close_routes(profile))
+                finally:
+                    write_report(audit, result_path.with_suffix(".writes.json"))
     except Exception:
         result_path.write_text(f"FAIL\n{traceback.format_exc()}", encoding="utf-8")
         raise

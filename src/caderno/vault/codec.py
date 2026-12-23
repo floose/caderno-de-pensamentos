@@ -21,13 +21,15 @@ MEM = 268435456
 SALT_BYTES = 16
 CHUNK = 65536
 STREAM_ABYTES = 17
-MAX_FILE = 14 * 1024 * 1024
-MAX_PLAINTEXT = 10 * 1024 * 1024
-MAX_MANIFEST = 8 * 1024 * 1024
+MAX_CONTENT_BYTES = 100_000_000
+MAX_STRUCTURE_BYTES = 10 * 1024 * 1024
+MAX_PLAINTEXT = MAX_CONTENT_BYTES + MAX_STRUCTURE_BYTES
+MAX_MANIFEST = MAX_PLAINTEXT
 MAX_ATTACHMENTS = 256
 MAX_ATTACHMENT = 8 * 1024 * 1024
-MAX_AGGREGATE = 8 * 1024 * 1024
+MAX_AGGREGATE = MAX_CONTENT_BYTES
 HEADER = struct.Struct(">8sHBBBIQ16s24s")
+MAX_FILE = HEADER.size + MAX_PLAINTEXT + (((MAX_PLAINTEXT + CHUNK - 1) // CHUNK) + 1) * (4 + STREAM_ABYTES)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,16 +87,34 @@ def _prepare_snapshot(snapshot: VaultSnapshot) -> _EncodedSnapshot:
     """
     document = snapshot.document
     validate_document_v1(document, snapshot.attachments)
+    content_size = _content_size(document, snapshot.attachments)
     _check_attachment_capacity(snapshot.attachments)
     attachments = [{"id": item.id, "name": item.name, "media_type": item.media_type,
                     "size": len(item.data)} for item in snapshot.attachments]
     raw = json.dumps({"document": document, "attachments": attachments}, ensure_ascii=False,
                      separators=(",", ":"), allow_nan=False).encode("utf-8")
-    if len(raw) > MAX_MANIFEST:
-        raise CapacityExceededError("manifest")
     encoded = _EncodedSnapshot(raw, snapshot.attachments)
-    _validate_encoded_capacity(encoded)
+    _validate_encoded_capacity(encoded, content_size)
     return encoded
+
+
+def _content_size(document: dict, attachments: tuple[VaultAttachment, ...]) -> int:
+    """Conta títulos/corpos UTF-8 e binários, excluindo metadados e escaping JSON."""
+    size = sum(len(item.data) for item in attachments)
+    size += sum(len(entry[field].encode("utf-8")) for entry in document["entries"]
+                for field in ("title", "body_markdown"))
+    if size > MAX_CONTENT_BYTES:
+        raise CapacityExceededError("content", actual_bytes=size, limit_bytes=MAX_CONTENT_BYTES)
+    return size
+
+
+def _check_structure_capacity(plaintext_size: int, content_size: int):
+    """Limita os bytes reais de metadados, expansão JSON e registros."""
+    size = plaintext_size - content_size
+    if size < 0:
+        raise InvalidVaultError("Contagem de estrutura CPV1 inválida")
+    if size > MAX_STRUCTURE_BYTES:
+        raise CapacityExceededError("structure", actual_bytes=size, limit_bytes=MAX_STRUCTURE_BYTES)
 
 
 def _attachment_header(attachment: VaultAttachment) -> bytes:
@@ -105,22 +125,30 @@ def _attachment_header(attachment: VaultAttachment) -> bytes:
     return b"\x02" + struct.pack(">H", len(ident)) + ident + struct.pack(">Q", len(attachment.data))
 
 
-def _validate_encoded_capacity(encoded: _EncodedSnapshot) -> None:
+def _validate_encoded_capacity(encoded: _EncodedSnapshot, content_size: int):
     """Recusa excesso antes da cifra; inclui cabeçalhos, frames e TAG_FINAL vazio."""
     size = 5 + len(encoded.manifest)
     size += sum(len(_attachment_header(item)) + len(item.data) for item in encoded.attachments)
+    _check_structure_capacity(size, content_size)
+    if len(encoded.manifest) > MAX_MANIFEST:
+        raise CapacityExceededError("manifest", actual_bytes=len(encoded.manifest), limit_bytes=MAX_MANIFEST)
     if size > MAX_PLAINTEXT:
-        raise CapacityExceededError("plaintext")
+        raise CapacityExceededError("plaintext", actual_bytes=size, limit_bytes=MAX_PLAINTEXT)
     frames = (size + CHUNK - 1) // CHUNK + 1
-    if HEADER.size + size + frames * (4 + STREAM_ABYTES) > MAX_FILE:
-        raise CapacityExceededError("file")
+    file_size = HEADER.size + size + frames * (4 + STREAM_ABYTES)
+    if file_size > MAX_FILE:
+        raise CapacityExceededError("file", actual_bytes=file_size, limit_bytes=MAX_FILE)
 
 
 def _check_attachment_capacity(attachments):
-    if len(attachments) > MAX_ATTACHMENTS or sum(len(a.data) for a in attachments) > MAX_AGGREGATE:
+    if len(attachments) > MAX_ATTACHMENTS:
         raise CapacityExceededError("attachment")
-    if any(len(a.data) > MAX_ATTACHMENT for a in attachments):
-        raise CapacityExceededError("attachment")
+    total = sum(len(item.data) for item in attachments)
+    if total > MAX_AGGREGATE:
+        raise CapacityExceededError("attachment", actual_bytes=total, limit_bytes=MAX_AGGREGATE)
+    for item in attachments:
+        if len(item.data) > MAX_ATTACHMENT:
+            raise CapacityExceededError("attachment", actual_bytes=len(item.data), limit_bytes=MAX_ATTACHMENT)
 
 
 def _records(snapshot: VaultSnapshot):
@@ -132,7 +160,8 @@ def _records(snapshot: VaultSnapshot):
 def _encoded_records(encoded):
     """Emite os bytes medidos na preparação sem copiar o manifesto inteiro."""
     yield b"\x01" + struct.pack(">I", len(encoded.manifest))
-    yield encoded.manifest
+    for offset in range(0, len(encoded.manifest), CHUNK):
+        yield encoded.manifest[offset:offset + CHUNK]
     for attachment in encoded.attachments:
         yield _attachment_header(attachment)
         for offset in range(0, len(attachment.data), CHUNK):
@@ -153,7 +182,7 @@ def _write_frame(output, state, plaintext: bytes, aad: bytes, tag: int):
     bindings, _ = _bindings()
     cipher = bindings.crypto_secretstream_xchacha20poly1305_push(state, plaintext, aad, tag)
     if output.tell() + 4 + len(cipher) > MAX_FILE:
-        raise CapacityExceededError("file")
+        raise CapacityExceededError("file", actual_bytes=output.tell() + 4 + len(cipher), limit_bytes=MAX_FILE)
     output.write(struct.pack(">I", len(cipher)))
     output.write(cipher)
 
@@ -165,6 +194,11 @@ def encrypt_file(output, snapshot: VaultSnapshot, salt: bytes, key: bytes):
     falhas de I/O propagam ao chamador, responsável pela publicação atômica.
     """
     encoded = _prepare_snapshot(snapshot)
+    _encrypt_prepared_file(output, encoded, salt, key)
+
+
+def _encrypt_prepared_file(output, encoded: _EncodedSnapshot, salt: bytes, key: bytes):
+    """Cifra uma preparação já validada, sem reserializar; propaga falhas de I/O."""
     bindings, _ = _bindings()
     aad, _, state = _header(salt, key)
     tag_message = bindings.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE
@@ -175,7 +209,7 @@ def encrypt_file(output, snapshot: VaultSnapshot, salt: bytes, key: bytes):
     for record in _encoded_records(encoded):
         total += len(record)
         if total > MAX_PLAINTEXT:
-            raise CapacityExceededError("plaintext")
+            raise CapacityExceededError("plaintext", actual_bytes=total, limit_bytes=MAX_PLAINTEXT)
         pending.extend(record)
         while len(pending) >= CHUNK:
             _write_frame(output, state, bytes(pending[:CHUNK]), aad, tag_message)
@@ -290,6 +324,11 @@ def _parse_plaintext(raw: bytes) -> VaultSnapshot:
     _validate_outer_descriptors(descriptors)
     attachments = _parse_attachments(raw, pos, descriptors)
     validate_document_v1(manifest["document"], attachments)
+    try:
+        content_size = _content_size(manifest["document"], attachments)
+        _check_structure_capacity(len(raw), content_size)
+    except CapacityExceededError as exc:
+        raise InvalidVaultError("Capacidade do cofre excede o limite") from exc
     return VaultSnapshot(manifest["document"], attachments)
 
 

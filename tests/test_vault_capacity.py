@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from caderno.vault import api, codec
-from caderno.vault.model import InvalidVaultError, VaultAttachment, VaultSnapshot
+from caderno.vault.model import CapacityExceededError, InvalidVaultError, VaultAttachment, VaultSnapshot
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PASSWORD = "senha sintética de capacidade"
@@ -81,7 +81,8 @@ def capacity_limits(snapshot):
 
 
 def test_real_save_rejects_audit_text_and_png_before_publication(tmp_path, monkeypatch):
-    """A reprodução original deve recusar o excesso e conservar a revisão anterior."""
+    """Preserva a regressão antiga sob teto de plaintext reduzido explicitamente."""
+    monkeypatch.setattr(codec, "MAX_PLAINTEXT", 10 * MIB)
     original = capacity_snapshot("revisão anterior")
     target = tmp_path / "audit.cpv"
     session = api.create_vault(target, PASSWORD, original)
@@ -236,8 +237,9 @@ def test_aggregate_boundary_sums_multiple_attachments(monkeypatch, offset):
 
 
 @pytest.mark.parametrize("offset", [-1, 0, 1])
-def test_real_total_plaintext_boundary(tmp_path, offset):
-    """Teste no teto documentado real, sem diminuir limites nem substituir backend/KDF."""
+def test_real_total_plaintext_boundary(tmp_path, monkeypatch, offset):
+    """Exercita o teto de plaintext reduzido com cifra/KDF reais."""
+    monkeypatch.setattr(codec, "MAX_PLAINTEXT", 10 * MIB)
     snapshot = snapshot_at_plaintext_size(10 * MIB + offset)
     target = tmp_path / "boundary.cpv"
     if offset > 0:
@@ -282,7 +284,7 @@ def test_file_budget_accounts_for_partial_frames_and_empty_final(tmp_path, monke
 
 
 def test_real_capacity_boundary_save_password_backup_and_restore(tmp_path):
-    """No teto real, salvar/trocar senha/reabrir e restaurar backup conservam o conteúdo."""
+    """No tamanho legado de 10 MiB, senha e backup ainda conservam o conteúdo."""
     original = capacity_snapshot("revisão inicial")
     boundary = snapshot_at_plaintext_size(10 * MIB)
     target, backup, restored = (tmp_path / name for name in ("source.cpv", "backup.cpv", "restored.cpv"))
@@ -318,8 +320,190 @@ def test_restore_oversized_authenticated_backup_does_not_publish(tmp_path, monke
         assert_snapshot_equal(verified.snapshot, oversized)
         verified.close()
     before = backup.read_bytes()
-    with pytest.raises(InvalidVaultError):
-        api.restore_backup(backup, target, PASSWORD)
+    with monkeypatch.context() as restricted:
+        restricted.setattr(codec, "MAX_PLAINTEXT", 10 * MIB)
+        with pytest.raises(InvalidVaultError):
+            api.restore_backup(backup, target, PASSWORD)
     assert not target.exists()
     assert backup.read_bytes() == before
     assert list(tmp_path.glob(".cpvault-*")) == []
+
+
+def test_useful_bytes_include_titles_utf8_and_images_but_not_metadata(monkeypatch):
+    source = capacity_snapshot('😀\n"', b"123")
+    document = source.document
+    document["entries"][0]["title"] = "á"
+    document["entries"][0]["tags"] = ["tag" * 80]
+    document["collections"][0]["name"] = "n" * 4096
+    snapshot = VaultSnapshot(document, source.attachments)
+    monkeypatch.setattr(codec, "MAX_CONTENT_BYTES", 10)
+    with pytest.raises(CapacityExceededError) as error:
+        list(codec._records(snapshot))
+    assert (error.value.reason, error.value.actual_bytes, error.value.limit_bytes) == ("content", 11, 10)
+    monkeypatch.setattr(codec, "MAX_CONTENT_BYTES", 11)
+    assert_snapshot_equal(codec._parse_plaintext(raw_records(snapshot)), snapshot)
+    assert b"".join(codec._records(snapshot)) == raw_records(snapshot)
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_structure_boundary_uses_original_records(monkeypatch, offset):
+    snapshot = capacity_snapshot('á😀 "\\\n\0' * 4)
+    raw = raw_records(snapshot)
+    document = snapshot.document
+    useful = sum(len(item[field].encode()) for item in document["entries"] for field in ("title", "body_markdown"))
+    useful += sum(len(item.data) for item in snapshot.attachments)
+    monkeypatch.setattr(codec, "MAX_STRUCTURE_BYTES", len(raw) - useful + offset)
+    if offset < 0:
+        with pytest.raises(CapacityExceededError) as error:
+            list(codec._records(snapshot))
+        assert error.value.reason == "structure"
+        assert error.value.actual_bytes == len(raw) - useful
+        with pytest.raises(InvalidVaultError):
+            codec._parse_plaintext(raw)
+    else:
+        assert b"".join(codec._records(snapshot)) == raw
+        assert_snapshot_equal(codec._parse_plaintext(raw), snapshot)
+
+
+def test_reader_counts_whitespace_in_structure_without_reserializing(monkeypatch):
+    snapshot = capacity_snapshot("test")
+    raw = raw_records(snapshot, indent=2)
+    document = snapshot.document
+    useful = sum(len(item[field].encode()) for item in document["entries"] for field in ("title", "body_markdown"))
+    useful += sum(len(item.data) for item in snapshot.attachments)
+    monkeypatch.setattr(codec, "MAX_STRUCTURE_BYTES", len(raw) - useful - 1)
+    with pytest.raises(InvalidVaultError):
+        codec._parse_plaintext(raw)
+
+
+def test_capacity_rejection_happens_before_temporary_file(tmp_path, monkeypatch):
+    snapshot = capacity_snapshot("a" * 100)
+    monkeypatch.setattr(codec, "MAX_CONTENT_BYTES", 50)
+
+    def forbidden_temporary(*_args, **_kwargs):
+        pytest.fail("excesso criou arquivo temporário")
+
+    monkeypatch.setattr(api.tempfile, "mkstemp", forbidden_temporary)
+    target = tmp_path / "rejected.cpv"
+    with pytest.raises(CapacityExceededError) as error:
+        api.create_vault(target, PASSWORD, snapshot)
+    assert error.value.reason == "content"
+    assert not target.exists()
+
+
+def test_save_serializes_manifest_once(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    snapshot = capacity_snapshot("uma serialização")
+    session = api.create_vault(tmp_path / "once.cpv", PASSWORD, snapshot)
+    dumps = Mock(wraps=codec.json.dumps)
+    monkeypatch.setattr(codec.json, "dumps", dumps)
+    try:
+        session.save(snapshot)
+        assert dumps.call_count == 1
+    finally:
+        session.close()
+
+
+def test_escaping_reports_structure_instead_of_useful_content(tmp_path):
+    snapshot = capacity_snapshot("\0" * 2_200_000)
+    target = tmp_path / "structure.cpv"
+    with pytest.raises(CapacityExceededError) as error:
+        api.create_vault(target, PASSWORD, snapshot)
+    assert error.value.reason == "structure"
+    assert error.value.actual_bytes > 10 * MIB
+    assert error.value.limit_bytes == 10 * MIB
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_real_structure_limit_counts_original_record_bytes(offset):
+    snapshot = capacity_snapshot("synthetic")
+    raw = raw_records(snapshot)
+    document = snapshot.document
+    useful = sum(len(item[field].encode()) for item in document["entries"] for field in ("title", "body_markdown"))
+    useful += sum(len(item.data) for item in snapshot.attachments)
+    original_size = struct.unpack_from(">I", raw, 1)[0]
+    padding = codec.MAX_STRUCTURE_BYTES - (len(raw) - useful) + offset
+    expanded = (b"\x01" + struct.pack(">I", original_size + padding)
+                + raw[5:5 + original_size] + b" " * padding + raw[5 + original_size:])
+    if offset > 0:
+        with pytest.raises(InvalidVaultError):
+            codec._parse_plaintext(expanded)
+    else:
+        assert_snapshot_equal(codec._parse_plaintext(expanded), snapshot)
+
+
+def test_legacy_canonical_manifest_8mib_remains_readable_and_writable(tmp_path):
+    original = capacity_snapshot()
+    document = original.document
+    document["entries"][0]["title"] = "x"
+    tags = [f"{index:06d}" + "x" * 250 for index in range(32_386)]
+    document["entries"][0]["tags"] = tags
+    provisional = VaultSnapshot(document, original.attachments)
+    raw = raw_records(provisional)
+    remaining = 8 * MIB - struct.unpack_from(">I", raw, 1)[0]
+    while remaining > 259:
+        prefix = f"pad-{len(tags)}"
+        tags.append(prefix + "." * (256 - len(prefix)))
+        remaining -= 259
+    if 0 < remaining < 4:
+        tags[-1] = tags[-1][:-(4 - remaining)]
+        remaining = 4
+    if remaining:
+        tags.append("q" * (remaining - 3))
+    snapshot = VaultSnapshot(document, original.attachments)
+    raw = raw_records(snapshot)
+    assert struct.unpack_from(">I", raw, 1)[0] == 8 * MIB
+    assert len(raw) <= 10 * MIB
+    useful = len(snapshot.document["entries"][0]["body_markdown"].encode()) + 71
+    assert len(raw) - useful > 8 * MIB
+    assert_snapshot_equal(codec._parse_plaintext(raw), snapshot)
+    target = tmp_path / "legacy.cpv"
+    session = api.create_vault(target, PASSWORD, snapshot)
+    session.save(snapshot)
+    session.close()
+    reopened = api.open_vault(target, PASSWORD)
+    assert_snapshot_equal(reopened.snapshot, snapshot)
+    reopened.close()
+
+
+@pytest.mark.parametrize("kind", ["text", "images"])
+def test_real_100mb_useful_content_roundtrips_and_plus_one_is_rejected(tmp_path, monkeypatch, kind):
+    from scripts.capacity_scenario import image_snapshot, text_snapshot
+
+    factory = text_snapshot if kind == "text" else image_snapshot
+    snapshot = factory(100_000_000)
+    path = tmp_path / "hundred.cpv"
+    session = api.create_vault(path, PASSWORD, snapshot)
+    assert path.stat().st_size > 100_000_000
+    assert path.stat().st_size <= codec.MAX_FILE
+    before = api._fingerprint(path)
+    fingerprint = session._fingerprint
+    document = snapshot.document
+    document["entries"][-1]["body_markdown"] += "x"
+    oversized = VaultSnapshot(document, snapshot.attachments)
+
+    def forbidden_temporary(*_args, **_kwargs):
+        pytest.fail("excesso criou temporário")
+
+    try:
+        with monkeypatch.context() as guard:
+            guard.setattr(api.tempfile, "mkstemp", forbidden_temporary)
+            with pytest.raises(CapacityExceededError) as error:
+                session.save(oversized)
+        assert (error.value.reason, error.value.actual_bytes, error.value.limit_bytes) == (
+            "content", 100_000_001, 100_000_000,
+        )
+        assert api._fingerprint(path) == before
+        assert session._fingerprint == fingerprint
+        assert_snapshot_equal(session.snapshot, snapshot)
+    finally:
+        session.close()
+    reopened = api.open_vault(path, PASSWORD)
+    assert_snapshot_equal(reopened.snapshot, snapshot)
+    reopened.close()
+    with monkeypatch.context() as restricted:
+        restricted.setattr(codec, "MAX_CONTENT_BYTES", 99_999_999)
+        with pytest.raises(InvalidVaultError):
+            api.open_vault(path, PASSWORD)
