@@ -1,0 +1,51 @@
+# Memória do projeto — Caderno de Pensamentos
+
+Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-26.
+
+## Versão 1.0 · 2026-12-26
+
+- Fonte da build local em `1429cdc`. A referência exata fica em `build/v1.0/build-manifest.json`. A conferência de identidade inclui os hashes da fonte e das dependências. O commit de documentação vem depois da montagem. Para reproduzir a identificação exata, use o commit do manifesto.
+- Distribuição de teste em `build/v1.0/Caderno-1.0-arm64.zip` e app em `build/v1.0/dist/Caderno.app`. A pasta `build/` é local, ignorada pelo Git. Instalação, comandos e atalhos no [README](README.md).
+- A entrada usa a marca transparente e exibe a versão. O calendário compacto mostra a contagem vermelha ao lado da data. Os botões usam seta e realce. ⌘N cria uma nota com foco no título. O editor conta palavras, aplica ênfase Markdown com ⌘B e ⌘I e aceita Escape para sair do modo expandido.
+- Em uso normal, criar e escolher base começam em Documentos. Ao iniciar, a última base continua preferida para reabertura. O pacote pede autorização da pasta externa a cada nova sessão. O painel nativo concede acesso à pasta escolhida e seus descendentes. Selecionar uma pasta dedicada. Perfis sintéticos têm prioridade.
+
+## Validação desta entrega
+
+Os resultados locais ficam em `build/v1.0/validacao/`.
+
+- Suíte completa da fonte com PyNaCl real, **327 testes aprovados**. Sessão Tk com atalhos, contagem, 100 ciclos de foco e troca de bases aprovada. Fluxo integrado da fonte aprovado, incluindo calendário, proteção de rascunhos e fechamento. O ensaio integrado precisa de caminho absoluto para o resultado ao mudar de pasta.
+- Runtime empacotado com abertura e gravação CPV1, troca de senha e backup/restauração aprovados. Prova separada do App Sandbox com os mesmos dois entitlements passou no perfil sintético. Caderno.app assinado localmente ad hoc. Versão 1.0 nos dois campos do plist. ZIP extraído e comparado com a origem, incluindo permissões dos arquivos e links. Assinatura verificada nas duas cópias. A janela principal extraída foi detectada em perfil isolado e encerrada pelo ensaio.
+- SHA-256 do ZIP local: `34f0b373526c644e8dcbe31c414d054a9ccd084bc08e5d681b5fe99738578f47`. Validar com `shasum -a 256 build/v1.0/Caderno-1.0-arm64.zip` antes de substituir a cópia. Cada nova montagem exige nova conferência.
+- Critérios em aberto para dados pessoais: instalação limpa, revalidação com seleção manual da pasta e restauração na versão instalada, resíduos nativos de memória, cobertura de I/O, ensaio prolongado, disco cheio e acompanhamento das dependências. O [relatório do sandbox](RELATORIO_MVP_SANDBOX_2026-12-24.md) registra os limites das medições anteriores, incluindo as alocações nativas residuais.
+
+## Git e organização
+
+- Branch de entrega `feature/ui-vault-integration`. A `main` local e a referência remota padrão eram ancestrais na conferência. O remoto não anunciava `main`. Revalidar com `git ls-remote --symref origin HEAD refs/heads/main` e `git merge-base --is-ancestor main HEAD` antes da integração. O commit do código e o da documentação foram autorizados. Merge e push exigem instrução específica.
+- Builds anteriores, cache, intermediários, logs antigos e a imagem de referência foram separados em `../Lixo/`, com inventário local. Preservados o ícone efetivo, as fixtures sintéticas, os ensaios, o ambiente virtual e os relatórios técnicos. Os caminhos de builds citados nos relatórios históricos referem-se ao momento dos ensaios.
+
+## Produto e regras
+
+- Aplicativo offline para macOS Apple Silicon (`arm64`, macOS 14+ como alvo), Python/Tkinter e distribuição `.app` PyInstaller. Cofre CPV1 local, Argon2id e XChaCha20-Poly1305 secretstream via PyNaCl/libsodium.
+- Uso pessoal em um Mac e publicação planejada do código no GitHub. O projeto não será um produto comercial nem tem publicação na App Store como objetivo. A assinatura necessária ao App Sandbox local será validada no pacote. Notarização, requisitos da loja e distribuição ampla ficam fora do escopo atual.
+- Limite confirmado: 100.000.000 bytes úteis de títulos/corpos UTF-8 e imagens, reserva estrutural de 10 MiB, até 256 anexos e 8 MiB por imagem. Formato e contratos na decisão de arquitetura.
+- Escopo do MVP: criar/abrir/fechar cofres, notas, coleções, hashtags, favoritos, busca/filtros/ordenação/calendário, modo de foco, Markdown com fórmulas literais, imagens e backup/restauração. MathText, sincronização, colagem e backup automático ficam adiados.
+- Responder em português. Qualquer commit, merge, rebase ou push exige autorização explícita. Preservar alterações locais e dados particulares. Usar exclusivamente fixtures sintéticas. Manter `src/caderno/vault/` independente da UI e atualizar `testar_ui.command` em mudanças de interface.
+- **Dados pessoais ainda dependem do aceite global**, incluindo proteção dos arquivos do sistema, robustez, auditoria de dependências/gravações nativas, revisão independente, aceite físico e instalação limpa. Fechamento libera referências ao cofre, sem garantia de zeroização física.
+- Preservar o formato CPV1, a política de senhas e a compatibilidade das bases. O usuário confirmou o fluxo de Documentos na build anterior. Registrar o aceite da cópia instalada separadamente.
+
+## Referências
+
+- [Relatório de integração do sandbox](RELATORIO_MVP_SANDBOX_2026-12-24.md) — histórico da auditoria, memória e cobertura de I/O.
+- [`AGENTS.md`](AGENTS.md) — regras obrigatórias de colaboração, implementação e segurança.
+- [`Plano_do_projeto.md`](Plano_do_projeto.md) — escopo funcional, TODO de integridade do sistema e critérios de aceite.
+- [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md) — especificação CPV1.
+- [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md) — testes, medições e histórico do cofre.
+- [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md) — relatório da execução noturna, pacote e evidências.
+
+A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi arquivado fora do checkout e permanece recuperável por `git show f3be2c0:REVISAO_SOL_HIGH.md`. A correção do defeito de capacidade foi revisada e validada, MathText retirado e as lacunas de eventos Tk tratadas. Consultar os planos para evidência e histórico.
+
+## Retomada
+
+1. Conferir branch, alterações, instruções e o [plano](Plano_do_projeto.md). Para o aceite manual, usar `./testar_ui.command --sandbox-documentos` com o pacote local. O launcher cria o perfil sintético e reabre o app ao final da primeira sessão.
+2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
+3. Recompilar em diretório novo conforme o [README](README.md). Conferir a integridade após extrair o ZIP. Registrar o aceite manual em separado e atualizar a memória após cada mudança de candidata.

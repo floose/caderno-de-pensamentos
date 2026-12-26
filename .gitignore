@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 build/
 .DS_Store
+dist/
+tests/fixtures/imagens/**
+!tests/fixtures/imagens/.gitkeep
