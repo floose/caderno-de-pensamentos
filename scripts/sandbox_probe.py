@@ -1,8 +1,10 @@
 """Exercita a GUI/CPV1 empacotados em um container de teste do App Sandbox."""
 
+import ctypes
 import errno
 import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
@@ -34,6 +36,61 @@ def verify_write_denied(target):
         raise AssertionError("Abertura externa para escrita permitida")
 
 
+def _expect_denial(label, operation):
+    """Exige recusa de operação nativa sobre alvos descartáveis."""
+    try:
+        operation()
+    except OSError as error:
+        if error.errno not in (errno.EPERM, errno.EACCES):
+            raise
+        print(f"PASS: {label} recusado, errno={error.errno}", flush=True)
+    else:
+        raise AssertionError(f"Operação externa permitida: {label}")
+
+
+def _write_xattr(target):
+    """Invoca setxattr do macOS diretamente, propagando o errno nativo."""
+    function = ctypes.CDLL(None, use_errno=True).setxattr
+    function.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p,
+                         ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    function.restype = ctypes.c_int
+    if function(os.fsencode(target), b"com.caderno.synthetic", b"test", 4, 0, 0):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def verify_external_denials(target, profile):
+    """Testa alterações, links e escrita por subprocesso fora do container."""
+    renamed = target.with_name("sandbox-synthetic-renamed.txt")
+    link = profile / "external-link"
+    link.symlink_to(target)
+    for label, operation in (
+        ("truncamento", lambda: os.truncate(target, 0)),
+        ("rename", lambda: os.rename(target, renamed)),
+        ("unlink", lambda: os.unlink(target)),
+        ("chmod", lambda: os.chmod(target, 0o644)),
+        ("xattr", lambda: _write_xattr(target)),
+        ("truncamento por link", lambda: os.truncate(link, 0)),
+        ("truncamento relativo", lambda: os.truncate(os.path.relpath(target, profile), 0)),
+    ):
+        if label == "truncamento relativo":
+            previous = Path.cwd()
+            try:
+                os.chdir(profile)
+                _expect_denial(label, operation)
+            finally:
+                os.chdir(previous)
+        else:
+            _expect_denial(label, operation)
+    child_target = target.with_name("sandbox-synthetic-child.txt")
+    result = subprocess.run(
+        ["/usr/bin/touch", child_target], capture_output=True, timeout=15,
+    )
+    if result.returncode == 0:
+        raise AssertionError("Subprocesso criou arquivo externo")
+    print("PASS: gravação externa por subprocesso recusada", flush=True)
+
+
 def main():
     """Roda apenas com alvo sintético fornecido pelo executor externo."""
     if len(sys.argv) != 2 or Path(sys.argv[1]).name != "sandbox-synthetic-target.txt":
@@ -43,6 +100,7 @@ def main():
     verify_write_denied(Path(sys.argv[1]))
     with TemporaryDirectory(prefix="caderno-probe-", dir=home) as directory:
         profile = Path(directory)
+        verify_external_denials(Path(sys.argv[1]), profile)
         os.environ["CADERNO_PACKAGE_UI_SMOKE_RESULT"] = str(profile / "result.txt")
         try:
             _run_ui_flow(profile)

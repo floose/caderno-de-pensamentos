@@ -1,6 +1,6 @@
 # Memória do projeto — Caderno de Pensamentos
 
-Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-23.
+Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-24.
 
 ## Produto e regras
 
@@ -13,6 +13,8 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Decisão de fechamento do MVP em 2026-12-23: o usuário considera o CPV1 suficientemente robusto para o seu uso pessoal. Preservar algoritmos, formato, parâmetros, compatibilidade e regras atuais de senha. Priorizar a integração do App Sandbox ao aplicativo principal e uma auditoria independente do código criptográfico gerado com IA por dois agentes (um auditor técnico e um cético). Corrigir achados concretos conforme a sua gravidade. Ajustes estéticos da UI, atalhos adicionais de copiar/colar e otimizações opcionais ficam para depois do fechamento do MVP.
 
 ## Documentos vigentes
+
+- [`RELATORIO_MVP_SANDBOX_2026-12-24.md`](RELATORIO_MVP_SANDBOX_2026-12-24.md) — candidata sandboxed vigente, auditoria, memória, validação do ZIP e aceite físico.
 
 - [`AGENTS.md`](AGENTS.md) — regras obrigatórias de colaboração, implementação e segurança.
 - [`Plano_do_projeto.md`](Plano_do_projeto.md) — escopo funcional, TODO de integridade do sistema e critérios de aceite.
@@ -36,34 +38,35 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 - A pedido do usuário, foi criada uma segunda versão da marca com fundo e espaços negativos transparentes, utilizando ImageGen e preservando o rosto/cérebro como referência. O recurso vigente `src/caderno/assets/icon.png` é RGBA de 1024 × 1024. A versão branca foi preservada na build anterior e em `build/auditoria/mvp-icon-20261223/icon-opaque.png`. Nova candidata `build/macos-arm64/mvp-transparent-20261223/dist/Caderno.app` e ZIP correspondente. O ICNS contém os mesmos pixels RGBA do PNG, incluindo alpha. **294 testes aprovados em 828,66 s**, sem falhas, erros ou skips, com build/ensaios concorrentes. Ensaios Tk fonte/empacotado, auditoria Python, extração do ZIP (366 arquivos regulares) e inicialização do executável extraído passaram. Todas as janelas foram encerradas. Evidências em `build/auditoria/mvp-transparent-20261223/`.
 - Atualização visual consolidada com autorização do usuário. Fonte da candidata transparente identificada por `56820d9f73b9abbd8a28739fead34772921fea2e42f8a506031873c593893216`; seu manifesto registra o HEAD `c8fc12d`, anterior à consolidação. O JPEG original permanece preservado como entrada local, e o recurso PNG efetivamente utilizado é versionado.
 
-## Próximo trabalho — TODO de segurança e robustez
+## Candidata do MVP com App Sandbox — 2026-12-24
 
-**Marco final do MVP:** integrar o App Sandbox ao bundle principal e demonstrar contenção efetiva, ausência de vazamentos de memória detectáveis nos cenários definidos e aprovação da auditoria criptográfica por dois agentes. O programa deve preservar arquivos, bibliotecas e aplicativos do sistema, inclusive nas operações de bibliotecas nativas e subprocessos. O MVP visual `mvp-transparent-20261223` (commit `3afabb1`, 294 testes aprovados) ainda não possui App Sandbox. A auditoria Python existente é parcial e a bateria prolongada de memória permanece pendente.
+A candidata atual é [`Caderno.app`](build/macos-arm64/mvp-sandbox-20261224/dist/Caderno.app). O [relatório de integração](RELATORIO_MVP_SANDBOX_2026-12-24.md) identifica o ZIP, a assinatura e os resultados reproduzíveis. A baseline das mudanças é `7ff31cb`. A candidata visual anterior `mvp-transparent-20261223` (294 testes) tinha assinatura ad hoc sem App Sandbox.
 
-- [ ] 1. Prova de conceito de App Sandbox em build experimental isolada, com container próprio, permissões mínimas e verificação do sandbox efetivo. Primeiro ensaio aprovado em 2026-12-23; falta a conferência visual no Monitor de Atividade.
-- [ ] 2. Comprovar bloqueio de gravações indevidas por chamadas nativas em alvos sintéticos, preservando integridade e permissões.
-- [ ] 3. Integrar os fluxos do Caderno ao sandbox e auditar I/O nativo, preservando CPV1, backup, autorização explícita de arquivos e operação offline.
-- [ ] 4. Testar vazamentos e robustez: 100 ciclos de abertura/fechamento, cofres de 1 a 100 MB, ensaio prolongado de até 8 h, memória Python/nativa, CPU e recursos residuais. Usar ferramentas disponíveis no macOS (`leaks`, `vmmap`, `sample`) e medir a tendência após aquecimento/fechamento.
-- [ ] 5. Reexecutar regressões CPV1 e GUI (baseline de 294 testes), auditar dependências e validar a nova build, o ZIP e os fluxos físicos.
-- [ ] 6. Realizar auditoria criptográfica por exatamente dois agentes, um auditor técnico e um cético independente, conforme o roteiro em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md#auditoria-criptográfica-para-fechamento-do-mvp). Resolver achados críticos/altos confirmados e consolidar os pareceres.
-- [ ] 7. Produzir relatório final com os resultados da auditoria, contenção, memória, regressões e limites, conferir o pacote principal com App Sandbox e fechar o MVP. Retomar ajustes estéticos da UI depois.
-
-Plano detalhado em [`Plano_do_projeto.md`](Plano_do_projeto.md#todo--integridade-de-segurança-e-impacto-no-macos). O trabalho ocorre no Mac atual, sem máquina virtual. Os ensaios usam exclusivamente dados/arquivos sintéticos e o Caderno roda sem privilégios administrativos. Não direcionar operações de escrita para arquivos reais do macOS.
+- [x] Prova de conceito e integração do App Sandbox ao executável principal, com assinatura ad hoc, container privado e acesso de leitura e escrita a destinos escolhidos pelo usuário. O diretório privado padrão é `Cofres` no container. Nova autorização em cada reabertura externa. Imagens recebem seletor nativo de arquivo individual. O macOS concede acesso à pasta inteira quando se autoriza uma pasta; usar uma pasta dedicada. A candidata tem dois entitlements, sem rede e sem exceções amplas.
+- [x] Prova empacotada de mesma política confirmou recusas nativas e por subprocesso em alvos sintéticos, preservando bytes, modo e atributos. Abrir/criar, salvar, desbloquear, imagens, backup/restauração e encerramento passaram no container da prova. A GUI da fonte passou na auditoria Python de eventos e marcadores selecionados. O painel nativo de autorização externa ainda requer teste físico.
+- [x] Dois agentes concluíram a auditoria CPV1 e aprovaram as correções de persistência. Resolvidos aliases de nome no APFS, falha de aquisição do lock, corrida de primeira abertura e integridade dos bytes copiados antes da publicação. Usar só a versão atual para editar um cofre. A coordenação de escritores pressupõe o mesmo diretório de locks privados.
+- [x] Suíte final com PyNaCl real, **318 testes aprovados em 419,70 s**, sem skips. Roundtrip CPV1 empacotado, troca de senha, backup/restauração, assinatura, ZIP extraído e inicialização isolada aprovados. A consulta OSV dos 16 pins registrou um alerta de Pillow em ImageMath, sem uso identificado no produto. Evidências em `build/auditoria/`.
+- [x] Duas baterias com 100 ciclos por processo e cofres de 1 a 100 MB. Na segunda, cinco imagens e 231 comandos Tk após cada fechamento. Em sessão de diagnóstico adicional com pausas, `leaks` registrou 24 blocos (17.952 bytes) após 1, 10 e 20 ciclos. O controle simples do Tk reproduziu cinco blocos iniciais. Há alocações nativas residuais associadas a fontes e inicialização de eventos. O critério estrito de ausência de vazamentos detectados permanece em aberto.
+- [ ] Concluir o aceite físico pelo seletor nativo com `./testar_ui.command --sandbox` e conferir o Monitor de Atividade. Usar somente a pasta sintética exibida e o arquivo `amostra.png`. Testar recusa de outra pasta, cancelamento, imagens, backup/restauração e reabertura após reiniciar com o mesmo perfil.
+- [ ] Concluir o aceite de memória e a cobertura restante de I/O nativo. O rastreio global por `fs_usage` requer autenticação administrativa do observador de testes. Permanência prolongada, simulação de disco cheio, instalação limpa e aprovação geral continuam pendentes. Usar somente fixtures sintéticas e fechar todas as janelas de teste.
+- [ ] Encerrar o MVP após os critérios de aceite documentados no [plano do projeto](Plano_do_projeto.md#todo--integridade-de-segurança-e-impacto-no-macos). A etapa seguinte é a revisão estética da UI. Preservar a política de senha e o formato CPV1.
 
 ### Primeira prova de App Sandbox — 2026-12-23
 
 - Bundle experimental separado em `build/macos-arm64/sandbox-probe/dist/CadernoSandboxProbe.app`, identificador `org.caderno.sandbox-probe`. Assinatura ad hoc verificada com `codesign --verify --deep --strict`. Único entitlement: `com.apple.security.app-sandbox=true`. SIP ativo, execução como usuário comum.
-- O processo confirmou seu home no container próprio. Um alvo sintético externo, gravável pelo usuário executor, teve a abertura por `os.open(..., os.O_WRONLY)` recusada com `EPERM` (1). Conteúdo e modo do arquivo preservados. A prova de bloqueio atual cobre apenas essa operação e esse alvo.
-- Smoke Tk/CPV1 empacotado aprovado em duas execuções, incluindo criação, salvamento, reabertura, imagens, backup/restauração e encerramento da janela. Seis testes automatizados dos controles da prova aprovados. Manifesto final conferido, fonte `718e42fce3bc21d4ebe5a3d115ffbb449df58fd2ea410edb30ca431799c1a095`. Logs locais em `build/sandbox-probe-build.log` e `build/sandbox-probe-run.log`. A candidata principal continua sem App Sandbox; integração de destinos externos, demais operações de I/O, subprocessos, auditoria nativa e memória ainda pendentes.
+- O processo confirmou seu home no container próprio. Um alvo sintético externo, gravável pelo usuário executor, teve a abertura por `os.open(..., os.O_WRONLY)` recusada com `EPERM` (1). Conteúdo e modo do arquivo preservados. Essa primeira versão cobriu apenas essa operação e esse alvo.
+- Smoke Tk/CPV1 empacotado aprovado em duas execuções, incluindo criação, salvamento, reabertura, imagens, backup/restauração e encerramento da janela. Seis testes automatizados dos controles da prova aprovados. Manifesto final conferido, fonte `718e42fce3bc21d4ebe5a3d115ffbb449df58fd2ea410edb30ca431799c1a095`. Logs locais em `build/sandbox-probe-build.log` e `build/sandbox-probe-run.log`. A integração posterior da candidata principal consta no relatório de 2026-12-24.
 - Reproduzir com `./scripts/build_sandbox_probe.command` e `.venv/bin/python -B scripts/run_sandbox_probe.py` no Terminal, como usuário comum. O executor cria um alvo sintético temporário, valida a assinatura e limita o processo a 180 segundos, encerrando-o em timeout.
 
 ### Revisão criptográfica preliminar — 2026-12-23
 
 - Confirmados Argon2id v1.3 com 256 MiB, três passagens, paralelismo 1 e chave de 256 bits, salt aleatório de 16 bytes e XChaCha20-Poly1305 secretstream. CPV1 possui cabeçalho versionado e autenticado. A leitura valida o stream completo antes de publicar uma sessão. Temporários de salvamento são cifrados e backups copiam o arquivo cifrado.
 - Reexecutados 20 testes criptográficos (173,32 s, 44 desmarcados) e cinco testes de liberação de sessão (25,48 s), todos aprovados com backend real. Ensaio adicional confirmou salts distintos na criação de dois cofres, cabeçalhos secretstream distintos em 20 salvamentos consecutivos, renovação de salt/cabeçalho na troca de senha e reabertura autenticada. Logs locais dos testes em `build/auditoria/crypto-review-20261223.log` e `build/auditoria/session-cleanup-review-20261223.log`.
-- A revisão não reproduziu defeito criptográfico crítico. A liberação de referências em Python/Tk é testada, mas não garante sobrescrita física do plaintext ou da chave. Essa limitação permanece documentada. Não há tarefa de impor senha mais forte ou de reimplementar a criptografia. A auditoria por dois agentes ainda está pendente.
+- A revisão preliminar não reproduziu falha criptográfica crítica. A liberação de referências em Python/Tk é testada, sem garantia de sobrescrita física dos segredos. A revisão independente posterior consta no relatório da candidata sandboxed. Preservar a política vigente de senha.
 
 ## Retomada prática
+
+- `./testar_ui.command --sandbox`: valida os controles do sandbox e abre a versão principal assinada em perfil sintético. Selecionar somente a pasta indicada. Fechar a janela ao terminar.
 
 - `./testar_ui.command`: testes focados e janela sintética restrita. `--sessao`, `--integrado` e `--limite` exercitam sessão, fluxo completo e capacidade. Fechar todas as janelas de teste; registrar falhas e continuar tarefas recuperáveis. Consultar o usuário diante de problema grave que exija decisão.
 - `PYTHONPATH=src .venv/bin/python -m pytest -q -ra`: suíte completa com backend real.

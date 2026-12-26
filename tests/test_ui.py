@@ -692,8 +692,7 @@ def test_filter_dialog_applies_selected_facets_and_escape_cancels(monkeypatch):
     assert cancelled.result is None and cancelled.window.destroyed
 
 
-def test_ui_does_not_import_native_file_dialog_or_platform_ttk_widgets():
-    assert not hasattr(ui, "filedialog")
+def test_ui_does_not_import_platform_ttk_widgets():
     assert not hasattr(ui, "ttk")
 
 

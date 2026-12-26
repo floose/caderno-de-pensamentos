@@ -6,8 +6,8 @@ import fcntl
 import hashlib
 import os
 import stat
-import shutil
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from .codec import MAX_FILE, _encrypt_prepared_file, _prepare_snapshot, decrypt_file, new_key
@@ -65,6 +65,20 @@ def _check_hash_capacity(size: int) -> None:
         raise InvalidVaultError("Tamanho de arquivo CPV1 inválido")
 
 
+def _open_lock_file(directory_fd: int, key: str) -> int:
+    """Cria um lock exclusivo ou abre o já publicado, sem seguir symlinks.
+
+    No APFS, duas aberturas simultâneas com O_CREAT podem resultar em ENOENT.
+    O_EXCL distingue a criação do caso em que outro escritor chegou primeiro.
+    Se a entrada desaparecer, a operação falha antes de publicar uma revisão.
+    """
+    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        return os.open(key, flags | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory_fd)
+    except FileExistsError:
+        return os.open(key, flags, dir_fd=directory_fd)
+
+
 def _lock(path: Path):
     """Adquire lock exclusivo por caminho para serializar escritores cooperantes."""
     lock_dir = Path(tempfile.gettempdir()) / f"caderno-vault-locks-{os.getuid()}"
@@ -75,13 +89,21 @@ def _lock(path: Path):
     info = lock_dir.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("Diretório privado de locks inseguro")
+    # O diretório mantém identidade após replace; APFS pode tratar nomes
+    # canonicamente equivalentes e diferenças de caixa como o mesmo arquivo.
+    parent = path.parent.stat()
+    name = unicodedata.normalize("NFC", unicodedata.normalize("NFD", path.name).casefold())
+    lock_name = f"{parent.st_dev}:{parent.st_ino}:{name}"
+    key = hashlib.sha256(os.fsencode(lock_name)).hexdigest()
     dir_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     directory_fd = os.open(lock_dir, dir_flags)
-    key = hashlib.sha256(os.fsencode(path)).hexdigest()
     try:
-        descriptor = os.open(key, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600,
-                             dir_fd=directory_fd)
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        descriptor = _open_lock_file(directory_fd, key)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+        except BaseException:
+            os.close(descriptor)
+            raise
         return descriptor
     finally:
         os.close(directory_fd)
@@ -111,16 +133,16 @@ def _write_atomic(path: Path, snapshot: VaultSnapshot, salt: bytes, key: bytes, 
             os.unlink(temporary)
 
 
-def _copy_ciphertext_new(source: Path, target: Path) -> None:
-    """Copia ciphertext para destino novo, publicando somente após fsync do temporário."""
+def _copy_ciphertext_new(source: Path, target: Path, fingerprint: bytes) -> None:
+    """Publica uma cópia limitada cujo hash corresponde à revisão verificada."""
     if target.exists():
         raise FileExistsError(target)
     descriptor, temporary = tempfile.mkstemp(prefix=".cpvault-", dir=target.parent)
     try:
         os.fchmod(descriptor, 0o600)
-        with source.open("rb") as input_file, os.fdopen(descriptor, "wb") as output:
+        with os.fdopen(descriptor, "wb") as output:
             descriptor = -1
-            shutil.copyfileobj(input_file, output, length=1024 * 1024)
+            _copy_verified_bytes(source, output, fingerprint)
             output.flush()
             os.fsync(output.fileno())
         os.link(temporary, target, follow_symlinks=False)
@@ -131,6 +153,25 @@ def _copy_ciphertext_new(source: Path, target: Path) -> None:
             os.close(descriptor)
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _copy_verified_bytes(source: Path, output, fingerprint: bytes) -> None:
+    """Lê somente arquivo regular limitado e recusa bytes de revisão diferente."""
+    digest = hashlib.sha256()
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(source, flags), "rb") as input_file:
+        metadata = os.fstat(input_file.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ValueError("A origem precisa ser um arquivo regular")
+        _check_hash_capacity(metadata.st_size)
+        total = 0
+        while block := input_file.read(min(1024 * 1024, MAX_FILE - total + 1)):
+            total += len(block)
+            _check_hash_capacity(total)
+            digest.update(block)
+            output.write(block)
+    if digest.digest() != fingerprint:
+        raise ConcurrentModificationError("A origem mudou durante a cópia")
 
 
 def _remove_published_copy(path: Path) -> None:
@@ -200,7 +241,7 @@ class VaultSession:
         try:
             if _fingerprint(self._path) != self._fingerprint:
                 raise ConcurrentModificationError("O cofre foi alterado por outra sessão")
-            _copy_ciphertext_new(self._path, target)
+            _copy_ciphertext_new(self._path, target, self._fingerprint)
             if _fingerprint(self._path) != self._fingerprint:
                 _remove_published_copy(target)
                 raise ConcurrentModificationError("O cofre mudou durante a cópia de segurança")
@@ -281,7 +322,7 @@ def restore_backup(source, destination, password: str) -> VaultSession:
         snapshot, key, salt = decrypt_file(str(backup), password)
         if _fingerprint(backup) != original_fingerprint:
             raise ConcurrentModificationError("O backup mudou durante a validação")
-        _copy_ciphertext_new(backup, target)
+        _copy_ciphertext_new(backup, target, original_fingerprint)
         if _fingerprint(backup) != original_fingerprint:
             _remove_published_copy(target)
             raise ConcurrentModificationError("O backup mudou durante a restauração")

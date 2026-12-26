@@ -39,6 +39,7 @@ export PYTHONDONTWRITEBYTECODE=1
 # Pillow referencia NumPy opcionalmente; o MVP usa apenas seus buffers de imagem.
 "$PYTHON_BIN" -m PyInstaller \
     --noconfirm --clean --onedir --windowed --name Caderno \
+    --osx-bundle-identifier org.caderno.pensamentos \
     --paths "$PROJECT_ROOT/src" \
     --icon "$APP_ICON" --add-data "$APP_ICON:caderno/assets" \
     --exclude-module matplotlib --exclude-module numpy \
@@ -48,6 +49,11 @@ export PYTHONDONTWRITEBYTECODE=1
     --workpath "$BUILD_ROOT/work-app" \
     --specpath "$BUILD_ROOT/spec-app" \
     "$PROJECT_ROOT/scripts/packaged_entry.py"
+
+APP_BUNDLE="$BUILD_ROOT/dist/Caderno.app"
+codesign --force --sign - --entitlements "$PROJECT_ROOT/scripts/sandbox_app.entitlements" "$APP_BUNDLE"
+codesign --verify --deep --strict "$APP_BUNDLE"
+codesign -d --entitlements :- "$APP_BUNDLE"
 
 "$PYTHON_BIN" -m PyInstaller \
     --noconfirm --clean --onedir --console --name CadernoVaultProbe \
@@ -67,20 +73,9 @@ export PYTHONDONTWRITEBYTECODE=1
     --specpath "$BUILD_ROOT/spec-argon2" \
     "$PROJECT_ROOT/scripts/benchmark_argon2id.py"
 
-UI_SMOKE_NAME="CadernoUISmoke"
-"$PYTHON_BIN" -m PyInstaller \
-    --noconfirm --clean --onedir --windowed --name "$UI_SMOKE_NAME" \
-    --paths "$PROJECT_ROOT/src" \
-    --icon "$APP_ICON" --add-data "$APP_ICON:caderno/assets" \
-    --exclude-module matplotlib --exclude-module numpy \
-    --add-data "$BUILD_ROOT/build-manifest.json:." \
-    --collect-all nacl --collect-all cffi \
-    --distpath "$BUILD_ROOT/ui-smoke-dist" \
-    --workpath "$BUILD_ROOT/work-ui-smoke" \
-    --specpath "$BUILD_ROOT/spec-ui-smoke" \
-    "$PROJECT_ROOT/scripts/package_ui_smoke.py"
+CADERNO_SANDBOX_BUILD_DIR="$BUILD_ROOT/ui-smoke" \
+    "$PROJECT_ROOT/scripts/build_sandbox_probe.command" --mvp
 
-APP_BUNDLE="$BUILD_ROOT/dist/Caderno.app"
 APP_EXECUTABLE="$APP_BUNDLE/Contents/MacOS/Caderno"
 SODIUM_BINARY="$APP_BUNDLE/Contents/Frameworks/nacl/_sodium.abi3.so"
 TKINTER_BINARY=$(find "$APP_BUNDLE/Contents/Frameworks" -name '_tkinter*.so' -print -quit)
@@ -105,18 +100,6 @@ if [ "$BUILD_ONLY" = true ]; then
     printf '\nBuild e probes sem GUI concluídos. Aceite gráfico pendente: %s\n' "$APP_BUNDLE"
     exit 0
 fi
-UI_SMOKE_RESULT="$BUILD_ROOT/ui-smoke-result-$$.txt"
-if ! CADERNO_PACKAGE_UI_SMOKE_RESULT="$UI_SMOKE_RESULT" \
-    open -n -W "$BUILD_ROOT/ui-smoke-dist/$UI_SMOKE_NAME.app"; then
-    printf 'Launch Services não abriu o app de smoke. Fora do ambiente restrito, execute:\n  CADERNO_PACKAGE_UI_SMOKE_RESULT="%s" open -n -W "%s"\nDepois confirme PASS em: %s\n' \
-        "$UI_SMOKE_RESULT" "$BUILD_ROOT/ui-smoke-dist/$UI_SMOKE_NAME.app" \
-        "$UI_SMOKE_RESULT" >&2
-    fail 'Smoke empacotado da UI não foi concluído.'
-fi
-[ -f "$UI_SMOKE_RESULT" ] || fail 'O smoke test da UI empacotada não gravou um resultado.'
-grep -q '^PASS:' "$UI_SMOKE_RESULT" || {
-    cat "$UI_SMOKE_RESULT" >&2
-    fail 'O smoke test da UI empacotada falhou.'
-}
-cat "$UI_SMOKE_RESULT"
+CADERNO_SANDBOX_BUILD_DIR="$BUILD_ROOT/ui-smoke" \
+    "$PYTHON_BIN" "$PROJECT_ROOT/scripts/run_sandbox_probe.py" --mvp
 printf '\nApp de prova: %s\n' "$APP_BUNDLE"

@@ -30,6 +30,28 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
     fail 'Faltam dependências no .venv (Tkinter, PyNaCl, Pillow ou pytest).'
 fi
 
+if [ "${1:-}" = "--sandbox" ]; then
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/macos-arm64/mvp-sandbox-20261224}"
+    APP="$BUILD_ROOT/dist/Caderno.app"
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o MVP com sandbox primeiro.'
+    cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
+    export PYTHONPATH="$PROJECT_ROOT/src"
+    export PYTHONDONTWRITEBYTECODE=1
+    "$PYTHON_BIN" -m pytest -q tests/test_sandbox_paths.py tests/test_sandbox_probe.py || fail 'Falha nos testes do sandbox.'
+    TEST_DATA_DIR=$(mktemp -d "$PROJECT_ROOT/build/sandbox-ui.XXXXXX") || fail 'Falha no perfil sintético.'
+    CONTAINER="$HOME/Library/Containers/org.caderno.pensamentos/Data"
+    export CADERNO_UI_TEST_PROFILE="$TEST_DATA_DIR"
+    export CADERNO_CONFIG_DIR="$CONTAINER/$(basename "$TEST_DATA_DIR")"
+    printf 'Perfil sintético: %s\n' "$TEST_DATA_DIR"
+    cp "$PROJECT_ROOT/tests/fixtures/pixel.png" "$TEST_DATA_DIR/amostra.png" || fail 'Falha ao preparar a miniatura sintética.'
+    printf 'Ao anexar uma imagem, selecione amostra.png diretamente no painel do macOS. O editor deve exibir uma miniatura. Cancele a seleção e confira que a nota segue intacta.\n'
+    printf 'Ao criar/abrir base, autorize somente essa pasta no seletor nativo. Crie, edite, salve, reabra e exporte/restaure um backup na pasta. Cancele o seletor e confira que a sessão permanece. Tente escolher outra pasta: o perfil deve recusá-la. Feche a janela ao terminar.\n'
+    "$APP/Contents/MacOS/Caderno"
+    TEST_STATUS=$?
+    pause_before_exit
+    exit "$TEST_STATUS"
+fi
+
 APP_UID=$(id -u)
 TEST_DATA_DIR="/private/tmp/caderno-ui-test-$APP_UID"
 if [ -L "$TEST_DATA_DIR" ]; then
@@ -58,7 +80,7 @@ printf 'Executando os testes automatizados da UI...\n'
 "$PYTHON_BIN" -m pytest -q \
     tests/test_ui.py tests/test_ui_notes.py tests/test_ui_session_cleanup.py tests/test_preferences.py \
     tests/test_ui_contrast.py tests/test_ui_layout.py tests/test_markdown_preview.py \
-    tests/test_image_attachments.py tests/test_ui_calendar.py tests/test_ui_write_audit.py
+    tests/test_image_attachments.py tests/test_ui_calendar.py tests/test_ui_write_audit.py tests/test_sandbox_paths.py
 TEST_STATUS=$?
 if [ "$TEST_STATUS" -ne 0 ]; then
     printf 'Os testes da UI falharam; o aplicativo não será iniciado.\n'

@@ -4,12 +4,13 @@ import calendar as month_calendar
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from tkinter import font
+from tkinter import filedialog, font
 from typing import Literal
 from uuid import uuid4
 
 if __package__:
     from .preferences import load_last_vault, save_last_vault
+    from .sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from .markdown_preview import render_markdown
     from .image_attachments import load_image_attachment, thumbnail_for_bytes
     from .vault import (
@@ -18,6 +19,7 @@ if __package__:
     )
 else:
     from preferences import load_last_vault, save_last_vault
+    from sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from markdown_preview import render_markdown
     from image_attachments import load_image_attachment, thumbnail_for_bytes
     from vault import (
@@ -820,10 +822,57 @@ class PathDialog:
 def ask_path(parent, mode: Literal["open", "save"], initialdir: Path,
              allowed_root: Path | None = None, purpose: str | None = None,
              allowed_suffixes: tuple[str, ...] | None = None) -> Path | None:
-    """Mostra navegador de caminhos do app e retorna Path ou None ao cancelar."""
+    """Solicita acesso ao arquivo de imagem ou à pasta de trabalho do cofre."""
+    home = container_home()
+    if home is not None:
+        if mode == "open" and allowed_suffixes:
+            return _select_sandbox_image(parent, initialdir, home, allowed_root, allowed_suffixes)
+        folder = _authorize_sandbox_folder(parent, initialdir, home, allowed_root)
+        if folder is None:
+            return None
+        initialdir = allowed_root = folder
     dialog = PathDialog(parent, mode, initialdir, allowed_root, purpose, allowed_suffixes)
     parent.wait_window(dialog.window)
+    if home is not None and dialog.result is not None and not sandbox_allowed_path(dialog.result, home):
+        show_alert(parent, "Caminho indisponível", "Escolha um arquivo em uma pasta pessoal autorizada.")
+        return None
     return dialog.result
+
+
+def _select_sandbox_image(parent, initialdir, home, allowed_root, suffixes):
+    """Autoriza apenas o arquivo de imagem escolhido e respeita o perfil sintético."""
+    selected = filedialog.askopenfilename(
+        parent=parent, initialdir=str(initialdir), title="Escolher imagem",
+        filetypes=(("Imagens", tuple(f"*{suffix}" for suffix in suffixes)),),
+    )
+    if not selected:
+        return None
+    image = Path(selected)
+    if (not sandbox_allowed_path(image, home) or image.suffix.casefold() not in suffixes
+            or (allowed_root is not None and not image.is_relative_to(allowed_root))):
+        show_alert(parent, "Imagem indisponível", "Escolha uma imagem em uma pasta permitida.")
+        return None
+    return image
+
+
+def _authorize_sandbox_folder(parent, initialdir, home, allowed_root=None):
+    """Solicita acesso a uma pasta pelo painel nativo, necessário para gravação atômica."""
+    if not sandbox_allowed_path(initialdir, home):
+        initialdir = default_vault_directory(home)
+    selected = filedialog.askdirectory(
+        parent=parent, initialdir=str(initialdir), mustexist=True,
+        title="Autorizar pasta para o Caderno",
+    )
+    if not selected:
+        return None
+    folder = Path(selected)
+    if not sandbox_allowed_path(folder, home) or not folder.is_dir():
+        show_alert(parent, "Pasta indisponível", "Escolha uma pasta pessoal fora de bibliotecas e aplicativos.")
+        return None
+    if allowed_root is not None and not folder.is_relative_to(allowed_root):
+        show_alert(parent, "Pasta fora do perfil de teste", "Escolha a pasta sintética indicada.")
+        return None
+    return folder
 
 
 def _vault_dialog_initial_directory(test_profile: str | None) -> Path:
@@ -838,7 +887,8 @@ def _vault_dialog_initial_directory(test_profile: str | None) -> Path:
                 return resolved.parent
         except (OSError, RuntimeError):
             pass
-    return Path.home()
+    home = container_home()
+    return default_vault_directory(home) if home is not None else Path.home()
 
 
 class ChoiceDialog:
@@ -2864,6 +2914,17 @@ class CadernoApp:
         path = load_last_vault()
         if path is None:
             return
+        home = container_home()
+        if home is not None:
+            if not sandbox_allowed_path(path, home):
+                return
+            if not path.is_relative_to(default_vault_directory(home)):
+                profile = os.environ.get("CADERNO_UI_TEST_PROFILE")
+                if not self._path_allowed_in_test_profile(path):
+                    return
+                folder = _authorize_sandbox_folder(self.root, path.parent, home, Path(profile) if profile else None)
+                if folder != path.parent:
+                    return
         try:
             located = path.is_file()
         except OSError:

@@ -20,6 +20,14 @@ def test_entitlements_minimal():
     assert plistlib.loads(path.read_bytes()) == {"com.apple.security.app-sandbox": True}
 
 
+def test_mvp_entitlements_only_sandbox_and_user_selected_files():
+    path = Path(__file__).resolve().parents[1] / "scripts/sandbox_app.entitlements"
+    assert plistlib.loads(path.read_bytes()) == {
+        "com.apple.security.app-sandbox": True,
+        "com.apple.security.files.user-selected.read-write": True,
+    }
+
+
 def test_write_probe_rejects_unrestricted_access(probe, tmp_path):
     target = tmp_path / "synthetic.txt"
     target.write_bytes(b"synthetic")

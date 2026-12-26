@@ -6,6 +6,12 @@ PROJECT_ROOT=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
 PYTHON_BIN="$PROJECT_ROOT/.venv/bin/python"
 APP_ICON="$PROJECT_ROOT/src/caderno/assets/icon.png"
 BUILD_ROOT="${CADERNO_SANDBOX_BUILD_DIR:-$PROJECT_ROOT/build/macos-arm64/sandbox-probe}"
+ENTITLEMENTS="$PROJECT_ROOT/scripts/sandbox.entitlements"
+case "${1:-}" in
+    '') ;;
+    --mvp) ENTITLEMENTS="$PROJECT_ROOT/scripts/sandbox_app.entitlements" ;;
+    *) exit 2 ;;
+esac
 mkdir -p "$BUILD_ROOT/pyinstaller-config"
 BUILD_ROOT=$(CDPATH= cd "$BUILD_ROOT" && pwd)
 export PYINSTALLER_CONFIG_DIR="$BUILD_ROOT/pyinstaller-config"
@@ -28,7 +34,7 @@ export PYTHONDONTWRITEBYTECODE=1
 # Os binários internos já estão assinados pelo PyInstaller. Aplicar o
 # entitlement somente ao executável principal, preservando essas assinaturas.
 APP_BUNDLE="$BUILD_ROOT/dist/CadernoSandboxProbe.app"
-codesign --force --sign - --entitlements "$PROJECT_ROOT/scripts/sandbox.entitlements" "$APP_BUNDLE"
+codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 codesign -d --entitlements :- "$APP_BUNDLE"
 "$PYTHON_BIN" "$PROJECT_ROOT/scripts/build_manifest.py" --output "$BUILD_ROOT/build-manifest.json" --verify
