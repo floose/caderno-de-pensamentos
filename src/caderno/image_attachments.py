@@ -50,18 +50,29 @@ def load_image_attachment(path: Path) -> LoadedImageAttachment:
 
 def thumbnail_for_bytes(data: bytes) -> Image.Image:
     """Decodifica bytes armazenados para exibição local, sem gravar cache."""
+    return preview_for_bytes(data, THUMBNAIL_SIZE)
+
+
+def preview_for_bytes(data: bytes, max_size: tuple[int, int]) -> Image.Image:
+    """Retorna o primeiro quadro orientado em memória, sem ampliar nem alterar a origem.
+
+    O tamanho em pixels limita a visualização. Bytes inválidos ou acima dos
+    limites do anexo geram ValueError antes de qualquer exibição.
+    """
+    if len(data) > MAX_IMAGE_BYTES or min(max_size) < 1:
+        raise ValueError("Imagem ou tamanho de visualização inválido")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(data)) as source:
-                _, image = _decode_image(source)
-                return image.copy()
+                _, image = _decode_image(source, max_size)
+                return image
     except (OSError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
         raise ValueError("Imagem armazenada inválida") from exc
 
 
-def _decode_image(source: Image.Image) -> tuple[str, Image.Image]:
-    """Valida formato/tamanho antes de decodificar e retorna MIME e miniatura."""
+def _decode_image(source: Image.Image, max_size=THUMBNAIL_SIZE) -> tuple[str, Image.Image]:
+    """Valida formato e dimensões antes de decodificar e ajusta o quadro à área disponível."""
     media_type = SUPPORTED_FORMATS.get(source.format)
     if media_type is None:
         raise ValueError("Formato de imagem não suportado")
@@ -69,7 +80,7 @@ def _decode_image(source: Image.Image) -> tuple[str, Image.Image]:
     source.seek(0)
     source.load()
     image = ImageOps.exif_transpose(source).convert("RGBA")
-    image.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
+    image.thumbnail(max_size, Image.Resampling.LANCZOS)
     return media_type, image
 
 

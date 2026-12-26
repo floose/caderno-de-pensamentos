@@ -197,6 +197,51 @@ def test_attachment_save_failure_preserves_pending_draft(tmp_path, monkeypatch):
     assert app._has_pending_changes()
 
 
+def test_removal_requires_confirmation_and_only_updates_the_selected_draft(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.root = Mock()
+    app._wait_attachment_dialog = Mock()
+    app._refresh_attachment_list = Mock()
+    original = VaultAttachment("one", "image.png", "image/png", b"first")
+    other = VaultAttachment("two", "image.png", "image/png", b"second")
+    app.editor_attachments = [original, other]
+    app.saved_editor_attachments = (original, other)
+    dialog = Mock(result=False)
+    prompt = Mock(return_value=dialog)
+    monkeypatch.setattr(ui, "ConfirmationDialog", prompt)
+
+    app.remove_image_attachment("two")
+    assert prompt.call_args.args[3] == "Remover"
+    assert prompt.call_args.kwargs["cancel_by_default"]
+    assert app.editor_attachments == [original, other]
+    app._refresh_attachment_list.assert_not_called()
+
+    dialog.result = True
+    app.remove_image_attachment("two")
+    assert app.editor_attachments == [original]
+    assert app.saved_editor_attachments == (original, other)
+    app._refresh_attachment_list.assert_called_once_with()
+    app.remove_image_attachment("two")
+    assert prompt.call_count == 2
+
+
+def test_invalid_preview_keeps_the_draft_and_reports_a_generic_error(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.root = Mock()
+    attachment = VaultAttachment("one", "synthetic.png", "image/png", b"invalid")
+    app.editor_attachments = [attachment]
+    alert = Mock()
+    monkeypatch.setattr(ui, "show_alert", alert)
+    monkeypatch.setattr(ui, "ImagePreviewDialog", Mock(side_effect=ValueError("decoder")))
+
+    assert app._preview_attachment(attachment) == "break"
+    assert app.editor_attachments == [attachment]
+    assert app._attachment_dialog is None
+    alert.assert_called_once_with(
+        app.root, "Imagem indisponível", "Não foi possível exibir a imagem anexada.",
+    )
+
+
 def test_removing_one_notes_attachment_preserves_another_notes_attachment(tmp_path, monkeypatch):
     path = tmp_path / "synthetic-two-note-attachments.cpv"
     image_bytes = (Path(__file__).parent / "fixtures" / "pixel.png").read_bytes()
@@ -228,7 +273,13 @@ def test_removing_one_notes_attachment_preserves_another_notes_attachment(tmp_pa
     ])
     session = create_vault(path, "synthetic-password", snapshot)
     app = app_for_saved_note(session)
-    app.editor_attachments.clear()
+    app._refresh_attachment_list = Mock()
+    monkeypatch.setattr(ui, "ConfirmationDialog", Mock(return_value=Mock(result=True)))
+    app._wait_attachment_dialog = Mock()
+    app.remove_image_attachment("attachment-note")
+    app._refresh_attachment_list.assert_called_once_with()
+    assert app.editor_attachments == []
+    assert session.snapshot.attachments[0].data == image_bytes
     monkeypatch.setattr(ui, "show_alert", Mock())
 
     assert app.save_entry()

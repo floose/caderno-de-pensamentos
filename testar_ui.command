@@ -31,9 +31,9 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.0}"
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.1}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.0 scripts/build_macos_app.command --build-only.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.1 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
@@ -121,7 +121,7 @@ fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
 printf 'Passe o mouse sobre Criar base e Escolher base. A seta deve permanecer e o fundo deve realçar suavemente até sair. Novo texto deve ficar neutro até abrir a base. Confira a seta e o realce também sobre a contagem vermelha do calendário. No corpo da nota, confira o cursor de texto em I.\n'
-printf 'Entrada: confira Versão 1.0 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções.\n'
+printf 'Entrada: confira Versão 1.1 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções.\n'
 printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o dia e a contagem na mesma linha (ex.: 15 · 2). Clique no 2 vermelho para filtrar.\n'
 printf 'Confira o novo ícone de perfil de rosto no canto superior esquerdo: o fundo transparente deve deixar a cor da barra lateral aparecer, sem retângulo branco. A barra lateral deve mostrar Novo texto, Coleções e os controles da base, sem Recentes, Favoritos ou Configurações. Os favoritos continuam disponíveis no editor e no filtro; a ordenação por data continua em Ordenar. No .app reconstruído, confira também o ícone do Dock.\n'
 printf 'Para testar o alerta de 100 MB úteis, execute ./testar_ui.command --limite. Isso cria um cofre sintético novo próximo do teto; abra com a senha impressa, acrescente 300 letras à nota ativa e use Command+S: deve surgir Limite do caderno excedido, com o rascunho intacto. Remova as letras e salve novamente: deve funcionar. O modo normal não gera esse arquivo grande.\n'
@@ -142,7 +142,9 @@ printf 'Abra Filtrar: escolha uma coleção e uma hashtag, aplique e confira que
 printf 'Abra Ordenar e experimente última edição, data de criação e título em ordem crescente/decrescente. A ordem escolhida deve mudar a lista e voltar ao padrão ao trocar de base.\n'
 printf 'No editor, alterne ☆ Favoritar/★ Favorita, salve e feche/reabra a base: o estado deve persistir. Em Filtrar, marque Somente favoritas e confirme que notas não favoritas somem; desmarque para voltar à lista completa.\n'
 printf 'Markdown: em uma nota sintética, escreva título, negrito, lista, bloco de código e as equações inline $x^2$ e de bloco $$\\sum_{i=0}^{n}i^2$$. Clique Visualizar: a formatação deve aparecer e as equações devem permanecer como texto com os delimitadores; HTML script deve ficar invisível, imagens mostram só o texto alternativo e links não abrem navegador. Nenhuma expressão deve virar imagem ou ser calculada, inclusive fórmulas complexas e fórmulas dentro de código. Clique Editar e confira a fonte intacta; salve, feche e reabra para confirmar que o Markdown original foi preservado. Teste Visualizar durante Expandir escrita e Escape para voltar.\n'
-printf 'Anexos: selecione uma imagem PNG, JPEG, GIF ou WebP sintética pelo botão Adicionar imagem…; a lista deve mostrar miniatura e nome. Remover deve marcar a alteração no rascunho; Salvar e reabrir deve persistir apenas a imagem no cofre. Tente cancelar a seleção, anexar texto renomeado como .png, arquivo acima de 8 MiB e imagem com dimensões excessivas: cancelamento não altera nada e arquivos inválidos devem ser recusados sem travar. Teste remover e escolher Descartar/Cancelar no diálogo de alterações pendentes.\n'
+printf 'Anexos: selecione uma imagem PNG, JPEG, GIF ou WebP sintética pelo botão Adicionar imagem…; a lista deve mostrar miniatura e nome. Tente cancelar a seleção, anexar texto renomeado como .png, arquivo acima de 8 MiB e imagem com dimensões excessivas: cancelamento não altera nada e arquivos inválidos devem ser recusados sem travar. Teste remover e escolher Descartar/Cancelar no diálogo de alterações pendentes.\n'
+printf 'Clique na miniatura antes e depois de salvar e reabrir a base. A imagem deve caber na tela, com a proporção original. Feche com Esc, Fechar ou o botão vermelho. O texto deve permanecer intacto.\n'
+printf 'Clique em Remover e teste Cancelar, Esc e o botão vermelho. A imagem deve continuar na nota. Confirme Remover e descarte a edição para recuperá-la. Confirme de novo, salve e reabra a base para conferir a remoção.\n'
 printf 'Calendário: abra Calendário, confira o mês da nota ativa e use Mês anterior/Próximo mês; a mudança de mês não deve alterar a lista ou o rascunho. Dias com notas mostram a contagem. Escolha um dia e confirme que só a lista filtra por data de criação local; o editor continua com o rascunho intacto. Combine o filtro com busca, coleção, hashtag e favoritas; Limpar data remove somente o filtro de data. Escape cancela sem alterar o filtro.\n'
 printf 'Eventos reais: execute ./testar_ui.command --integrado para percorrer o calendário e os fluxos completos na janela. Com rascunho aberto, clique novamente na nota ativa, filtre e altere a ordenação: o editor deve manter texto, metadados e imagens, sem abrir confirmação de descarte.\n'
 printf 'Sair com rascunho: repita pelo botão de fechar a janela, pelo menu Sair e por Command+Q. Cancelar deve manter a janela e o texto; Descartar deve fechar sem persistir a edição; Salvar deve fechar e permitir reabrir com a edição. Uma segunda tentativa enquanto o modal está aberto não deve criar outro diálogo.\n'

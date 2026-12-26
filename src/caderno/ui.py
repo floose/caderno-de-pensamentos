@@ -14,7 +14,7 @@ if __package__:
     from .preferences import load_last_vault, save_last_vault
     from .sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from .markdown_preview import render_markdown
-    from .image_attachments import load_image_attachment, thumbnail_for_bytes
+    from .image_attachments import load_image_attachment, preview_for_bytes, thumbnail_for_bytes
     from .vault import (
         CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
@@ -23,7 +23,7 @@ else:
     from preferences import load_last_vault, save_last_vault
     from sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from markdown_preview import render_markdown
-    from image_attachments import load_image_attachment, thumbnail_for_bytes
+    from image_attachments import load_image_attachment, preview_for_bytes, thumbnail_for_bytes
     from vault import (
         CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
@@ -31,7 +31,7 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
 WORD_PATTERN = re.compile(r"[^\W_]+(?:[-'’‑][^\W_]+)*")
@@ -408,10 +408,51 @@ def show_alert(parent, title: str, message: str) -> None:
     parent.wait_window(dialog.window)
 
 
+class ImagePreviewDialog:
+    """Mostra uma única imagem do rascunho em memória, sem recorrer ao arquivo externo."""
+
+    def __init__(self, parent, data: bytes):
+        from PIL import ImageTk
+
+        screen_width, screen_height = parent.winfo_screenwidth(), parent.winfo_screenheight()
+        bounds = (int(screen_width * 0.8), int(screen_height * 0.8) - 80)
+        with preview_for_bytes(data, bounds) as image:
+            self.photo = ImageTk.PhotoImage(image, master=parent)
+        self.window = tk.Toplevel(parent)
+        self.window.withdraw()
+        self.window.title("Imagem anexada")
+        self.window.configure(bg=THEME.state_panel, padx=16, pady=14)
+        self.window.resizable(False, False)
+        self.window.transient(parent)
+        tk.Label(self.window, image=self.photo, bg=THEME.state_panel).pack(expand=True)
+        self.close_button = make_button(self.window, "Fechar", "secondary", pady=6, command=self.cancel)
+        self.close_button.pack(pady=(10, 0))
+        self.window.bind("<Escape>", self.cancel)
+        self.window.bind("<Return>", self.cancel)
+        self.window.protocol("WM_DELETE_WINDOW", self.cancel)
+        self.window.update_idletasks()
+        width = max(240, self.window.winfo_reqwidth())
+        height = self.window.winfo_reqheight()
+        x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
+        y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
+        x = max(0, min(x, screen_width - width))
+        y = max(0, min(y, screen_height - height))
+        self.window.geometry(f"{width}x{height}+{x}+{y}")
+        self.window.deiconify()
+        self.window.grab_set()
+        self.window.after_idle(self.close_button.focus_set)
+
+    def cancel(self, _event=None):
+        """Fecha a prévia, encerra a captura local e libera a referência à imagem Tk."""
+        self.window.destroy()
+        self.photo = None
+        return "break"
+
+
 class ConfirmationDialog:
     """Pede confirmação explícita antes de uma ação destrutiva."""
 
-    def __init__(self, parent, title: str, message: str, confirm_label: str):
+    def __init__(self, parent, title: str, message: str, confirm_label: str, *, cancel_by_default=False):
         self.result = False
         self.window = tk.Toplevel(parent)
         self.window.withdraw()
@@ -428,13 +469,13 @@ class ConfirmationDialog:
                  font=THEME.font_body, wraplength=width - 100, justify="left").pack(anchor="w")
         actions = tk.Frame(panel, bg=THEME.state_panel)
         actions.pack(fill="x", pady=(18, 0))
-        make_button(actions, "Cancelar", "secondary", pady=8,
-                    command=self.cancel).pack(side="right", padx=(8, 0))
+        self.cancel_button = make_button(actions, "Cancelar", "secondary", pady=8, command=self.cancel)
+        self.cancel_button.pack(side="right", padx=(8, 0))
         self.confirm_button = make_button(
             actions, confirm_label, "primary", pady=8, command=self.confirm,
         )
         self.confirm_button.pack(side="right")
-        self.window.bind("<Return>", self._confirm_event)
+        self.window.bind("<Return>", self._cancel_event if cancel_by_default else self._confirm_event)
         self.window.bind("<Escape>", self._cancel_event)
         self.window.protocol("WM_DELETE_WINDOW", self.cancel)
         self.window.geometry(f"{width}x{height}")
@@ -444,7 +485,8 @@ class ConfirmationDialog:
         self.window.geometry(f"{width}x{height}+{x}+{y}")
         self.window.deiconify()
         self.window.grab_set()
-        self.window.after_idle(self.confirm_button.focus_set)
+        default = self.cancel_button if cancel_by_default else self.confirm_button
+        self.window.after_idle(default.focus_set)
 
     def _confirm_event(self, _event=None):
         self.confirm()
@@ -1382,6 +1424,8 @@ def ask_unsaved_changes(parent) -> str:
 class CadernoApp:
     """Coordena o ciclo de abertura e fechamento do cofre pela interface."""
 
+    _attachment_dialog: ImagePreviewDialog | ConfirmationDialog | None = None
+
     def __init__(self, root: tk.Tk):
         self.root = root
         self.session: VaultSession | None = None
@@ -1590,6 +1634,7 @@ class CadernoApp:
 
     def _release_editor_widgets(self):
         """Remove os ponteiros para widgets e variáveis Tk que exibiam dados do cofre."""
+        self._dismiss_attachment_dialog()
         for name in (
             "title_entry", "body_editor", "body_preview", "tags_entry", "title_dates",
             "collection_choice", "collection_selector", "favorite_button", "note_list",
@@ -1668,6 +1713,7 @@ class CadernoApp:
 
     def refresh_notes(self):
         """Renderiza a lista e o editor para o snapshot da sessão ativa."""
+        self._dismiss_attachment_dialog()
         was_focused = self.focus_mode
         if was_focused:
             self.exit_note_focus()
@@ -2225,7 +2271,7 @@ class CadernoApp:
         header = tk.Frame(panel, bg=THEME.state_panel)
         header.pack(fill="x")
         tk.Label(
-            header, text="Imagens anexadas", bg=THEME.state_panel,
+            header, text="Imagens · clique para ampliar", bg=THEME.state_panel,
             fg=THEME.ink, font=THEME.font_label,
         ).pack(side="left")
         make_button(
@@ -2284,7 +2330,7 @@ class CadernoApp:
             thumbnail.thumbnail((48, 48))
             photo = ImageTk.PhotoImage(thumbnail, master=self.root)
             self.attachment_photo_refs.append(photo)
-            tk.Label(row, image=photo, bg=THEME.state_panel).pack(side="left", padx=(0, 8))
+            self._add_thumbnail(row, photo, attachment)
             tk.Label(
                 row, text=attachment.name, bg=THEME.state_panel,
                 fg=THEME.ink, font=THEME.font_tiny,
@@ -2293,6 +2339,45 @@ class CadernoApp:
                 row, "Remover", "secondary", pady=3,
                 command=lambda item_id=attachment.id: self.remove_image_attachment(item_id),
             ).pack(side="right")
+
+    def _add_thumbnail(self, row, photo, attachment):
+        thumbnail = tk.Label(
+            row, image=photo, bg=THEME.state_panel, cursor="arrow", takefocus=True,
+            highlightthickness=THEME.layout.highlight_thickness,
+            highlightbackground=THEME.state_panel, highlightcolor=THEME.green,
+        )
+        thumbnail.pack(side="left", padx=(0, 8))
+        for event in ("<Button-1>", "<Return>", "<space>"):
+            thumbnail.bind(event, lambda _event: self._preview_attachment(attachment))
+
+    def _preview_attachment(self, attachment):
+        """Exibe o anexo da edição atual sem salvar ou trocar a nota."""
+        if self._attachment_dialog is not None:
+            return "break"
+        try:
+            dialog = ImagePreviewDialog(self.root, attachment.data)
+        except ValueError:
+            show_alert(self.root, "Imagem indisponível", "Não foi possível exibir a imagem anexada.")
+            return "break"
+        self._wait_attachment_dialog(dialog)
+        return "break"
+
+    def _wait_attachment_dialog(self, dialog):
+        """Mantém um modal por vez e encaminha a saída do macOS ao fluxo de rascunhos."""
+        previous_focus = self.root.focus_get()
+        self._attachment_dialog = dialog
+        dialog.window.bind("<Command-q>", self._close_app_shortcut)
+        try:
+            self.root.wait_window(dialog.window)
+        finally:
+            self._attachment_dialog = None
+            if self.session is not None and previous_focus and previous_focus.winfo_exists():
+                previous_focus.focus_set()
+
+    def _dismiss_attachment_dialog(self):
+        if self._attachment_dialog is not None:
+            self._attachment_dialog.cancel()
+            self._attachment_dialog = None
 
     def add_image_attachment(self):
         """Valida e inclui uma imagem no rascunho, sem persistir antes de Salvar."""
@@ -2330,7 +2415,18 @@ class CadernoApp:
             raise ValueError("Limite total de anexos excedido")
 
     def remove_image_attachment(self, attachment_id):
-        """Marca um anexo para remoção no próximo salvamento da nota."""
+        """Retira a imagem do rascunho apenas após confirmação. Salvar efetiva a mudança."""
+        if self._attachment_dialog is not None:
+            return
+        if not any(item.id == attachment_id for item in self.editor_attachments):
+            return
+        dialog = ConfirmationDialog(
+            self.root, "Remover imagem", "Tem certeza de que deseja remover a imagem desta nota?",
+            "Remover", cancel_by_default=True,
+        )
+        self._wait_attachment_dialog(dialog)
+        if not dialog.result:
+            return
         self.editor_attachments = [
             item for item in self.editor_attachments if item.id != attachment_id
         ]
@@ -2678,6 +2774,7 @@ class CadernoApp:
 
     def _confirm_pending_changes(self):
         """Resolve o rascunho uma vez; eventos reentrantes não abrem outro modal."""
+        self._dismiss_attachment_dialog()
         if getattr(self, "_pending_confirmation", False):
             return False
         if not self._has_pending_changes():

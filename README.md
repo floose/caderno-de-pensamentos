@@ -1,10 +1,10 @@
-# Caderno de Pensamentos 1.0
+# Caderno de Pensamentos 1.1
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.0 é uma candidata para instalação e avaliação pessoal.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.1 inclui visualização ampliada das imagens anexadas e confirmação antes de removê-las.
 
 ## Instalar no Mac
 
-1. Na raiz do projeto, localize `build/v1.0/Caderno-1.0-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+1. Na raiz do projeto, localize `build/v1.1/Caderno-1.1-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
 2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
 3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
 
@@ -14,7 +14,7 @@ O aplicativo usa assinatura local ad hoc e App Sandbox. A assinatura ad hoc serv
 
 **Criar base** e **Escolher base** começam em Documentos. Ao iniciar, o Caderno procura a última base. Para bases externas ao container, escolha outra vez a pasta que contém o arquivo e informe a senha. A permissão vale para a pasta selecionada e suas subpastas. Ao anexar uma imagem, selecione o arquivo individualmente.
 
-Use **⌘N** para criar uma nota e **⌘S** para salvar. No corpo, **⌘B** alterna o negrito e **⌘I** alterna o itálico em Markdown. **⌃⌘E** expande a escrita. **Escape** sai da escrita expandida. A contagem de palavras acompanha o rascunho. No calendário, o número vermelho ao lado do dia indica quantas notas foram criadas naquela data.
+Use **⌘N** para criar uma nota e **⌘S** para salvar. No corpo, **⌘B** alterna o negrito e **⌘I** alterna o itálico em Markdown. **⌃⌘E** expande a escrita. **Escape** sai da escrita expandida. A contagem de palavras acompanha o rascunho. Clique numa miniatura de imagem anexada para abri-la em uma janela ampliada. Remover uma imagem pede confirmação. No calendário, o número vermelho ao lado do dia indica quantas notas foram criadas naquela data.
 
 Exporte um backup para outra localização e teste a restauração em um destino novo. Guarde a senha correspondente a cada cópia. A senha é necessária para recuperar o conteúdo. Evite editar a mesma base em duas versões do aplicativo.
 
@@ -33,12 +33,12 @@ Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os m
 Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
 
 ```sh
-export CADERNO_BUILD_DIR=build/reproducao-1.0
+export CADERNO_BUILD_DIR=build/reproducao-1.1
 scripts/build_macos_app.command
-ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.0-arm64.zip"
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.1-arm64.zip"
 ```
 
-Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.0` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.1` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 
 ## Referências
 

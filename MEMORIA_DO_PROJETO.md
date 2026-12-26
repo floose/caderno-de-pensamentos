@@ -2,6 +2,13 @@
 
 Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-26.
 
+## Versão 1.1 · 2026-12-26
+
+- Build local em `build/v1.1/`: `Caderno-1.1-arm64.zip` e `dist/Caderno.app`. A pasta `build/` é ignorada pelo Git. Manifesto da fonte: `build/v1.1/build-manifest.json`; identidade verificada `35cf0b5d0d487b7dee19bc45355946a6d121a122f9ae84535cac2cd6be151625`.
+- Versão 1.1 no `Info.plist`; assinatura local ad hoc verificada. ZIP testado e íntegro. SHA-256: `65ae953f4990767791ed73e8cfc125c89f75f3c13aed93b271c737fa61435527`.
+- Testes focados de anexos, notas e layout: **59 aprovados**. Roundtrip CPV1, troca de senha e backup/restauração passaram no runtime empacotado. Mediana de Argon2id no runtime: 2,18 s (3 amostras).
+- O ensaio separado do App Sandbox falhou com `SIGABRT` ao executar a gravação no alvo sintético externo; não considerar essa prova aprovada. O aceite gráfico manual da visualização de imagens no pacote ainda está pendente. As alterações da feature e versão permanecem locais, sem commit.
+
 ## Versão 1.0 · 2026-12-26
 
 - Fonte da build local em `1429cdc`. A referência exata fica em `build/v1.0/build-manifest.json`. A conferência de identidade inclui os hashes da fonte e das dependências. O commit de documentação vem depois da montagem. Para reproduzir a identificação exata, use o commit do manifesto.

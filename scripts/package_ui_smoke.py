@@ -20,6 +20,8 @@ def _run_ui_flow(profile: Path) -> None:
     root = tk.Tk()
     root.withdraw()
     app = ui.CadernoApp(root)
+    root.deiconify()
+    root.update()
     assert root.minsize()[0] >= 1000
     try:
         section = app.welcome_area.winfo_children()[0]
@@ -68,7 +70,7 @@ def _exercise_sidebar_brand(app):
     texts = [widget.cget("text") for widget in widgets if isinstance(widget, (tk.Label, tk.Button))]
     assert "Caderno" in texts and ui.NEW_ENTRY_LABEL in texts
     assert "Coleções" in texts and "⌘N" in app.new_entry_button.cget("text")
-    assert app.topbar.winfo_children()[-1].cget("text") == "Versão 1.0"
+    assert app.topbar.winfo_children()[-1].cget("text") == f"Versão {ui.APP_VERSION}"
     assert not any(name in text for text in texts for name in ("Recentes", "Favoritos", "Configurações", "c."))
 
 
@@ -157,15 +159,19 @@ def _save_synthetic_note(app) -> None:
 
 def _exercise_image_attachments(app, profile: Path) -> None:
     """Adiciona uma imagem gerada no perfil e confirma persistência CPV1."""
+    from ui_event_checks import check_attachment_preview
+
     from PIL import Image
 
     image_path = profile / "synthetic-image.png"
-    Image.new("RGB", (3, 2), "#55aa77").save(image_path, format="PNG")
+    Image.new("RGB", (480, 240), "#55aa77").save(image_path, format="PNG")
     app.add_image_attachment()
     assert len(app.editor_attachments) == 1
     attachment = app.editor_attachments[0]
     assert attachment.name == "synthetic-image.png"
     assert attachment.media_type == "image/png"
+    image_path.unlink()
+    check_attachment_preview(app, "escape")
     assert app.save_entry()
     entry = app.session.snapshot.document["entries"][0]
     assert entry["attachments"] == [attachment.id]
@@ -375,13 +381,12 @@ def _apply_favorites_filter_dialog(parent, collections, tags, selected_collectio
 
 
 def _close_and_reopen_vault(app, vault_path: Path) -> None:
+    from ui_event_checks import exercise_stored_attachment
+
     assert app.close_vault()
     alerts = []
     ask_password, show_alert = ui.ask_password, ui.show_alert
     try:
-        restore_binding = getattr(app, "_restore_binding", None)
-        if restore_binding:
-            app.root.unbind("<Map>", restore_binding)
         ui.ask_password = _password_answer_with_enter(
             "synthetic-wrong-package-ui-password",
         )
@@ -409,6 +414,7 @@ def _close_and_reopen_vault(app, vault_path: Path) -> None:
     assert entry["tags"] == ["modo-foco"]
     assert entry["favorite"] is True
     assert entry["collection_id"] != "default"
+    exercise_stored_attachment(app)
     assert app.close_vault()
     persisted = open_vault(vault_path, "synthetic-package-ui-password")
     persisted_favorite = next(
