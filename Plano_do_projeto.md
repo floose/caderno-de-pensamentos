@@ -6,6 +6,10 @@ Construir um caderno de conhecimento offline para Macs Apple Silicon (`arm64`), 
 
 **Escopo de publicação definido em 2026-12-23:** uso pessoal e publicação do código no GitHub, sem finalidade comercial ou intenção de colocar o programa na App Store. A validação deve ser proporcional a esse uso em um Mac. Manter a assinatura necessária para comprovar o App Sandbox local. Publicação na loja, notarização e distribuição ampla estão fora do escopo atual. A publicação deverá excluir cofres reais, credenciais, caminhos pessoais, imagens particulares e logs que identifiquem a máquina.
 
+## Versão 1.0 para instalação local
+
+Consulte o [guia de instalação e validação](README.md) e a [memória da versão](MEMORIA_DO_PROJETO.md). O usuário confirmou o funcionamento da seleção em Documentos na build anterior. Repetir o ciclo completo na cópia instalada da 1.0. Os relatórios de dezembro identificam builds históricas. Os binários e logs anteriores foram arquivados em `../Lixo/` e os caminhos locais desses relatórios registram a disposição original.
+
 ## TODO — integridade de segurança e impacto no macOS
 
 **Atualização de 2026-12-24.** A candidata `mvp-sandbox-20261224` contém o App Sandbox no executável principal. Suíte final de 318 casos aprovada. O [relatório de integração](RELATORIO_MVP_SANDBOX_2026-12-24.md) distingue os ensaios do bundle principal, das provas separadas e da fonte. A candidata visual anterior tinha 294 testes. A operação em um único Mac continua condicionada aos critérios abaixo antes de usar dados particulares.
@@ -111,6 +115,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 
 #### Fluxo de abertura e seleção de bases
 
+- **Criar base** e **Escolher base** começam em Documentos, independentemente da última pasta. O perfil sintético tem prioridade. O pacote usa o painel nativo para autorizar uma pasta e limita o seletor à pasta escolhida. Ao reiniciar, a última base externa exige nova autorização da pasta de origem.
 - Ao iniciar, informar qual foi a última base acessada e tentar localizar o arquivo salvo como último caminho utilizado.
 - Se o arquivo existir, pedir a senha e tentar desbloqueá-lo. Nunca guardar a senha nem a chave nas preferências ou no aplicativo.
 - Guardar somente o caminho da última base nas preferências locais do usuário, fora do pacote do aplicativo e da base criptografada.
@@ -300,20 +305,11 @@ Use **Fechar base**, tente abrir com uma senha incorreta e confirme que aparece 
 
 Toda nova tela ou teste de UI deve ser conectado a este ponto único. Os ensaios integrados da fonte e da build candidata `mvp-20261222` passaram em 2026-12-22, com calendário, anexos, backup/restauração e fechamento seguro. A extração do ZIP foi conferida e o executável extraído iniciou em perfil sintético. Interação física e instalação limpa continuam pendentes.
 
-#### Interação física com o `.app` atual
+#### Aceite da versão 1.0 no macOS
 
-Execute os comandos a partir da raiz do repositório. Abra a candidata validada de 2026-12-22 com um perfil novo e descartável, para manter preferências e bases fora do perfil normal:
-
-```sh
-set -eu
-TEST_PROFILE=$(mktemp -d /private/tmp/caderno-app-acceptance.XXXXXX)
-[ -d "$TEST_PROFILE" ] || { printf '%s\n' 'Perfil de teste inválido.' >&2; exit 1; }
-CADERNO_CONFIG_DIR="$TEST_PROFILE/config" CADERNO_UI_TEST_PROFILE="$TEST_PROFILE" \
-  build/macos-arm64/mvp-20261222/dist/Caderno.app/Contents/MacOS/Caderno
-printf 'Perfil sintético: %s\n' "$TEST_PROFILE"
-```
-
-Na janela real do bundle, crie uma base sintética, salve uma nota, feche e reabra a base, teste senha incorreta e correta e confira que a janela e os modais permanecem visíveis e responsivos. Teste também Fechar base após expandir a escrita, escolhendo Cancelar, Descartar e Salvar. O perfil restringe a seleção de bases a essa pasta. Depois de fechar o aplicativo, remova manualmente a pasta temporária impressa no Terminal se desejar. O bundle candidato de 2026-12-22 está preservado; repetir o ciclo físico completo.
+1. Execute `./testar_ui.command --sandbox-documentos`. Cancele a primeira autorização. A janela deve continuar disponível. Autorize a subpasta sintética indicada, crie uma base, salve uma nota e feche o aplicativo.
+2. Na segunda abertura, autorize a mesma pasta e confira a nota. Verifique senha incorreta, abertura com a senha correta, inclusão de imagem, cópia e restauração em novo destino. Confirme a recusa de outra pasta pelo perfil de teste.
+3. Repita o ciclo em uma instalação limpa com dados sintéticos. Registre separadamente a versão, o resultado e qualquer falha. O aceite de I/O nativo e memória segue os critérios acima.
 
 ### Medição repetível da listagem do seletor
 
@@ -338,6 +334,6 @@ Este processo registra as fatias históricas da UI. A prioridade vigente é o fe
 
 - **Estado atual:** primeira versão restrita a Apple Silicon (`arm64`), macOS 14 Sonoma ou posterior, Tkinter e distribuição inicial para uso próprio/testes.
 - **Estado da UI:** criar, escolher, abrir e fechar base estão implementados. Notas podem ser listadas, criadas, editadas e excluídas com rascunho local, salvamento explícito e confirmação da exclusão; ⌘N cria nota na coleção atual, ⌃⌘E alterna o modo de foco e Enter no teclado numérico cria uma quebra de linha no editor. Markdown é visualizado localmente sem alterar a fonte; o preview trata código e preserva fórmulas como texto literal, bloqueia HTML ativo, não navega links e impõe limites ao conteúdo derivado. Exportação e restauração CPV1 estão integradas: a cópia não sobrescreve, restauração cria e ativa um arquivo novo, pede a senha do backup e preserva a base atual em falhas. A UI inclui imagens raster por arquivo como rascunhos, remove anexos dentro do mesmo snapshot cifrado e preserva anexos de outras notas; a colagem da área de transferência foi adiada para avaliação independente. O calendário está implementado como filtro callback-based por data local de criação. Coleção, hashtags e favoritos são editáveis e persistidos. A candidata atual usa o painel nativo para obter autorização de pasta, e o seletor de imagens solicita o arquivo individual. Os testes focados e a prova GUI passaram. Aceite físico e instalação limpa pendentes.
-- **Estado do cofre:** CPV1 integrado e auditado por dois agentes. A suíte final passou em 318 casos com backend real. Acompanhamento em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
-- **Próximo marco:** concluir o aceite da candidata sandboxed, com atenção ao painel nativo, à memória residual e à cobertura de I/O. Os dois agentes concluíram a revisão CPV1. Os ajustes estéticos da UI ficam para depois do MVP.
-- **Atualizado em:** 2026-12-24.
+- **Estado do cofre:** CPV1 integrado e auditado por dois agentes. A suíte da 1.0 passou em 327 casos com backend real. Acompanhamento em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
+- **Próximo marco:** validar a instalação local da 1.0 e registrar os aceites pendentes de memória, I/O e instalação limpa. Preservar a compatibilidade CPV1.
+- **Atualizado em:** 2026-12-26.

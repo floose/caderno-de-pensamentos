@@ -1,0 +1,45 @@
+# Caderno de Pensamentos 1.0
+
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.0 é uma candidata para instalação e avaliação pessoal.
+
+## Instalar no Mac
+
+1. Na raiz do projeto, localize `build/v1.0/Caderno-1.0-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
+3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
+
+O aplicativo usa assinatura local ad hoc e App Sandbox. A assinatura ad hoc serve para uso local. A Apple não notarizou este pacote. Se o macOS bloquear a execução, confira a origem e a assinatura antes de prosseguir.
+
+## Usar o Caderno
+
+**Criar base** e **Escolher base** começam em Documentos. Ao iniciar, o Caderno procura a última base. Para bases externas ao container, escolha outra vez a pasta que contém o arquivo e informe a senha. A permissão vale para a pasta selecionada e suas subpastas. Ao anexar uma imagem, selecione o arquivo individualmente.
+
+Use **⌘N** para criar uma nota e **⌘S** para salvar. No corpo, **⌘B** alterna o negrito e **⌘I** alterna o itálico em Markdown. **⌃⌘E** expande a escrita. **Escape** sai da escrita expandida. A contagem de palavras acompanha o rascunho. No calendário, o número vermelho ao lado do dia indica quantas notas foram criadas naquela data.
+
+Exporte um backup para outra localização e teste a restauração em um destino novo. Guarde a senha correspondente a cada cópia. A senha é necessária para recuperar o conteúdo. Evite editar a mesma base em duas versões do aplicativo.
+
+## Testar e empacotar
+
+Na raiz do projeto, com Python 3.13, Tkinter e ferramentas de desenvolvimento do macOS disponíveis, prepare o ambiente:
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra
+```
+
+Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os modos `--sessao` e `--integrado` executam os ensaios automáticos da interface. O roteiro para cada controle é exibido no Terminal.
+
+Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
+
+```sh
+export CADERNO_BUILD_DIR=build/reproducao-1.0
+scripts/build_macos_app.command
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.0-arm64.zip"
+```
+
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.0` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+
+## Referências
+
+O [plano do projeto](Plano_do_projeto.md) registra os critérios pendentes para uso com dados pessoais. A [decisão de arquitetura](Decisao_de_arquitetura_cofre.md) descreve o formato CPV1 e seus limites. A [memória do projeto](MEMORIA_DO_PROJETO.md) reúne o estado da entrega e a retomada do trabalho.
