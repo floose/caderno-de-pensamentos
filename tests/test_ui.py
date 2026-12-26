@@ -107,6 +107,9 @@ class FakeEditorWidget:
     def insert(self, *_args):
         pass
 
+    def edit_modified(self, value=None):
+        self.modified = value
+
     def configure(self, **options):
         self.configure_options.update(options)
 
@@ -593,18 +596,29 @@ def test_path_dialog_cannot_navigate_into_symlink_directory(tmp_path, monkeypatc
     assert alert.call_args.args[1] == "Pasta indisponível"
 
 
-def test_vault_dialog_starts_in_last_vault_parent_or_home(tmp_path, monkeypatch):
-    vault_directory = tmp_path / "vaults"
-    vault_directory.mkdir()
-    vault = vault_directory / "notes.cpv"
+def test_create_and_open_start_in_documents_even_after_using_another_folder(tmp_path, monkeypatch):
+    documents = tmp_path / "Documents"
+    documents.mkdir()
+    vault = tmp_path / "notes.cpv"
     vault.touch()
-    monkeypatch.setattr(ui, "load_last_vault", lambda: vault)
-
-    assert ui._vault_dialog_initial_directory(None) == vault_directory
-
-    monkeypatch.setattr(ui, "load_last_vault", lambda: tmp_path / "missing.cpv")
+    monkeypatch.delenv("CADERNO_UI_TEST_PROFILE", raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    assert ui._vault_dialog_initial_directory(None) == tmp_path
+    monkeypatch.setattr(ui, "load_last_vault", lambda: vault)
+    chooser = Mock(return_value=None)
+    monkeypatch.setattr(ui, "ask_path", chooser)
+    app = bare_app()
+
+    app.create()
+    app.choose()
+
+    assert [call.args[1:] for call in chooser.call_args_list] == [
+        ("save", documents, None), ("open", documents, None),
+    ]
+
+
+def test_source_falls_back_to_home_when_documents_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert ui.PathDialog._initial_directory(ui._vault_dialog_initial_directory(None)) == tmp_path
 
 
 def test_vault_dialog_test_profile_overrides_last_vault(tmp_path, monkeypatch):
@@ -1366,10 +1380,10 @@ def test_shortcut_handlers_keep_cancel_and_discard_distinct(monkeypatch):
     decisions = iter(("cancel", "discard", "save"))
     monkeypatch.setattr(ui, "ask_unsaved_changes", lambda _parent: next(decisions))
 
-    assert app._cancel_edit_shortcut() == "break"
+    assert app._editor_escape_shortcut() == "break"
     assert app.title_entry.value == "Rascunho"
-    assert app._cancel_edit_shortcut() == "break"
-    assert app._cancel_edit_shortcut() == "break"
+    assert app._editor_escape_shortcut() == "break"
+    assert app._editor_escape_shortcut() == "break"
     app.save_entry.assert_called_once_with()
 
 
@@ -1430,6 +1444,18 @@ def test_collection_options_follow_choice_dialog_id_label_contract(monkeypatch):
     assert dialog.result == "collection-ideas"
 
 
+@pytest.mark.parametrize(("body", "expected"), [
+    ("", "0 palavras"),
+    ("# **...** —   😊", "0 palavras"),
+    ("**Capítulo**", "1 palavra"),
+    ("Capi\u0301tulo", "1 palavra"),
+    ("O *pôr-do-sol*\nà beira d’água!", "5 palavras"),
+    ("Um,dois\t3\n\nquatro", "4 palavras"),
+])
+def test_word_count_uses_body_words_without_markdown_punctuation(body, expected):
+    assert ui.word_count_label(body) == expected
+
+
 def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monkeypatch):
     app = bare_app()
     app.editor_panel = FakeEditorWidget()
@@ -1438,7 +1464,7 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
         "attachments": [], "entries": [],
     }))
     app.save_entry = Mock()
-    app._cancel_edit_shortcut = Mock()
+    app._confirm_pending_changes = Mock()
     for widget_name in ("Label", "Frame", "Entry", "Text", "Scrollbar"):
         monkeypatch.setattr(ui.tk, widget_name, FakeEditorWidget)
     monkeypatch.setattr(ui.tk, "StringVar", FakeStringVar)
@@ -1473,12 +1499,14 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
     ):
         expected_bindings = {"<Command-s>", "<Escape>"}
         if field is app.body_editor:
-            expected_bindings.add("<KP_Enter>")
+            expected_bindings.update((
+                "<KP_Enter>", "<<Modified>>", "<Destroy>", "<Command-b>", "<Command-i>",
+            ))
         assert set(field.bindings) == expected_bindings
         field.bindings["<Command-s>"](None)
         field.bindings["<Escape>"](None)
     assert app.save_entry.call_count == 5
-    assert app._cancel_edit_shortcut.call_count == 5
+    assert app._confirm_pending_changes.call_count == 5
 
 
 def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
@@ -1506,6 +1534,9 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     app.focus_mode = False
     app._focus_pack_info = {}
 
+    app._confirm_pending_changes = Mock()
+    app.body_editor.bind("<Escape>", app._editor_escape_shortcut)
+    escape = app.body_editor.bindings["<Escape>"]
     app.enter_note_focus()
 
     assert app.focus_mode
@@ -1521,9 +1552,9 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert app.tags_entry.value == "#rascunho"
     assert app.favorite_choice
     assert app.focus_button.configure_options["text"] == "Voltar ao caderno  ⌃⌘E"
-    assert app.body_editor.bindings["<Escape>"] == app._exit_focus_shortcut
-
-    assert app.body_editor.bindings["<Escape>"](None) == "break"
+    assert app.body_editor.bindings["<Escape>"] is escape
+    assert escape(None) == "break"
+    app._confirm_pending_changes.assert_not_called()
 
     assert not app.focus_mode
     assert all(getattr(app, name).manager == "pack" for name in (
@@ -1539,7 +1570,9 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert app.collection_choice.get() == "Projetos"
     assert app.tags_entry.value == "#rascunho"
     assert app.favorite_choice
-    assert app.body_editor.bindings["<Escape>"] == app._cancel_edit_shortcut
+    assert app.body_editor.bindings["<Escape>"] is escape
+    assert escape(None) == "break"
+    app._confirm_pending_changes.assert_called_once_with()
     assert app.focus_button.configure_options["text"] == "Expandir escrita  ⌃⌘E"
 
     app.enter_note_focus()

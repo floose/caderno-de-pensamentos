@@ -16,8 +16,24 @@ def _abort_dialogs(root, timed_out):
             window.destroy()
 
 
+def _check_button_hover(button, *parts):
+    """Simula a passagem da seta e verifica o fundo de todo o botão na janela real."""
+    original = button.cget("bg")
+    assert button.cget("cursor") == "arrow"
+    assert all(not part.cget("cursor") or part.cget("cursor") == "arrow" for part in parts)
+    button.event_generate("<Enter>", x=1, y=1)
+    active = button.cget("activebackground")
+    assert active != original
+    assert all(widget.cget("bg") == active for widget in (button, *parts))
+    if parts:
+        button.event_generate("<Leave>", x=button.winfo_width() // 2, y=button.winfo_height() // 2)
+        assert all(widget.cget("bg") == active for widget in (button, *parts))
+    button.event_generate("<Leave>", x=-1, y=-1)
+    assert all(widget.cget("bg") == original for widget in (button, *parts))
+
+
 def _check_calendar_counts(app):
-    """Confere seis semanas cheias, dia selecionado e clique na contagem vermelha."""
+    """Confere a grade compacta de seis semanas e o clique no total ao lado do dia."""
     first = date(2026, 3, 1)
     last = first.replace(day=31)
     counts = {first.replace(day=day): day * 10 for day in range(1, 32)}
@@ -28,10 +44,25 @@ def _check_calendar_counts(app):
         assert dialog.clear_button.winfo_height() >= dialog.clear_button.winfo_reqheight()
         button = dialog.day_buttons[31]
         assert button.cget("text") == "✓ 31"
-        counter = button.master.winfo_children()[-1]
+        assert dialog.window.winfo_height() == ui.THEME.layout.calendar_dialog_size[1]
+        line, = button.winfo_children()
+        day, counter = line.winfo_children()
+        assert day.cget("text") == "✓ 31 · "
+        assert day.winfo_x() + day.winfo_width() == counter.winfo_x()
+        assert day.winfo_y() == counter.winfo_y()
+        assert line.winfo_width() <= button.winfo_width()
+        assert button.winfo_y() + button.winfo_height() <= dialog.days_panel.winfo_height()
         assert counter.cget("text") == "310"
         assert counter.cget("fg") == ui.THEME.calendar_count
         assert counter.winfo_height() >= counter.winfo_reqheight()
+        _check_button_hover(button, line, day, counter)
+        clear = dialog.clear_button
+        clear.configure(state="disabled")
+        clear.event_generate("<Enter>")
+        assert clear.cget("bg") == ui.THEME.secondary_button.background
+        clear.event_generate("<Leave>", x=-1, y=-1)
+        clear.configure(state="normal")
+        _check_button_hover(clear)
         counter.event_generate("<Button-1>")
         assert results == [("date", last)]
     finally:

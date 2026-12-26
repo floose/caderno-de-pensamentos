@@ -30,15 +30,20 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
     fail 'Faltam dependências no .venv (Tkinter, PyNaCl, Pillow ou pytest).'
 fi
 
-if [ "${1:-}" = "--sandbox" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/macos-arm64/mvp-sandbox-20261224}"
+if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.0}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o MVP com sandbox primeiro.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.0 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
     "$PYTHON_BIN" -m pytest -q tests/test_sandbox_paths.py tests/test_sandbox_probe.py || fail 'Falha nos testes do sandbox.'
-    TEST_DATA_DIR=$(mktemp -d "$PROJECT_ROOT/build/sandbox-ui.XXXXXX") || fail 'Falha no perfil sintético.'
+    TEST_PARENT="$PROJECT_ROOT/build"
+    if [ "$1" = "--sandbox-documentos" ]; then
+        TEST_PARENT="$HOME/Documents"
+        printf 'Em Documentos, autorize apenas a subpasta sintética indicada a seguir. Teste Cancelar antes de autorizar. Salve uma nota sintética e encerre o app. O ensaio vai reabri-lo automaticamente.\n'
+    fi
+    TEST_DATA_DIR=$(mktemp -d "$TEST_PARENT/sandbox-ui.XXXXXX") || fail 'Falha ao criar a pasta de teste. Verifique a permissão do Terminal na pasta escolhida.'
     CONTAINER="$HOME/Library/Containers/org.caderno.pensamentos/Data"
     export CADERNO_UI_TEST_PROFILE="$TEST_DATA_DIR"
     export CADERNO_CONFIG_DIR="$CONTAINER/$(basename "$TEST_DATA_DIR")"
@@ -48,6 +53,11 @@ if [ "${1:-}" = "--sandbox" ]; then
     printf 'Ao criar/abrir base, autorize somente essa pasta no seletor nativo. Crie, edite, salve, reabra e exporte/restaure um backup na pasta. Cancele o seletor e confira que a sessão permanece. Tente escolher outra pasta: o perfil deve recusá-la. Feche a janela ao terminar.\n'
     "$APP/Contents/MacOS/Caderno"
     TEST_STATUS=$?
+    if [ "$1" = "--sandbox-documentos" ] && [ "$TEST_STATUS" -eq 0 ]; then
+        printf 'Reabrindo com o mesmo perfil. Autorize a pasta sintética da última base e confira a nota salva. Feche a janela ao terminar.\n'
+        "$APP/Contents/MacOS/Caderno"
+        TEST_STATUS=$?
+    fi
     pause_before_exit
     exit "$TEST_STATUS"
 fi
@@ -110,19 +120,23 @@ if [ "${1:-}" = "--limite" ]; then
 fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
+printf 'Passe o mouse sobre Criar base e Escolher base. A seta deve permanecer e o fundo deve realçar suavemente até sair. Novo texto deve ficar neutro até abrir a base. Confira a seta e o realce também sobre a contagem vermelha do calendário. No corpo da nota, confira o cursor de texto em I.\n'
 printf 'Entrada: confira Versão 1.0 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções.\n'
-printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o 2 vermelho abaixo do dia e clique nele para filtrar.\n'
+printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o dia e a contagem na mesma linha (ex.: 15 · 2). Clique no 2 vermelho para filtrar.\n'
 printf 'Confira o novo ícone de perfil de rosto no canto superior esquerdo: o fundo transparente deve deixar a cor da barra lateral aparecer, sem retângulo branco. A barra lateral deve mostrar Novo texto, Coleções e os controles da base, sem Recentes, Favoritos ou Configurações. Os favoritos continuam disponíveis no editor e no filtro; a ordenação por data continua em Ordenar. No .app reconstruído, confira também o ícone do Dock.\n'
 printf 'Para testar o alerta de 100 MB úteis, execute ./testar_ui.command --limite. Isso cria um cofre sintético novo próximo do teto; abra com a senha impressa, acrescente 300 letras à nota ativa e use Command+S: deve surgir Limite do caderno excedido, com o rascunho intacto. Remova as letras e salve novamente: deve funcionar. O modo normal não gera esse arquivo grande.\n'
 printf 'Na janela, crie uma coleção pelo +: a entrada do nome e os alertas devem usar diálogos do próprio Caderno, com cores e fontes do tema. Escape cancela a entrada; Enter ou Criar confirma.\n'
 printf 'Associe a coleção a uma nota e informe hashtags como #ideia, #projeto. Tente criar outra coleção com o mesmo nome, inclusive mudando maiúsculas: o popup informa que ela já existe e não a cria.\n'
-printf 'Os seletores de abrir/criar base e coleção devem usar janelas do Caderno. Abrir/criar deve começar na pasta da última base válida; se ela não estiver disponível, deve começar na sua pasta pessoal. No perfil sintético, deve permanecer na pasta indicada no Terminal. Teste navegar por pastas, filtrar bases .cpv e usar Cancelar/Escape; ao criar, informe um nome sem extensão e confirme que .cpv é acrescentado; informe também um nome .txt e confirme que o popup rejeita a extensão. Na pasta de prova impressa acima, tente abrir alias.cpv e entrar em alias-folder: ambos devem ser recusados com alerta, sem abrir nem navegar até o destino. A janela de coleção deve permitir escolher ou cancelar.\n'
+printf 'Os seletores de abrir/criar base e coleção devem usar janelas do Caderno. Abrir e criar começam em Documentos no uso normal. Para testar o painel nativo em uma subpasta de Documentos, use ./testar_ui.command --sandbox-documentos. No perfil sintético, deve permanecer na pasta indicada no Terminal. Teste navegar por pastas, filtrar bases .cpv e usar Cancelar/Escape; ao criar, informe um nome sem extensão e confirme que .cpv é acrescentado; informe também um nome .txt e confirme que o popup rejeita a extensão. Na pasta de prova impressa acima, tente abrir alias.cpv e entrar em alias-folder: ambos devem ser recusados com alerta, sem abrir nem navegar até o destino. A janela de coleção deve permitir escolher ou cancelar.\n'
 printf 'Pasta de prova de symlinks: %s\n' "$PATH_PROBE_DIR"
 printf 'Ao abrir uma base sintética, digite a senha no campo e pressione Enter: deve ter o mesmo efeito do botão Abrir base. Repita com senha incorreta: o alerta de falha deve aparecer; feche-o e tente abrir a base novamente.\n'
 printf 'Na base aberta, busque termos de título, coleção, hashtag e conteúdo; a lista deve mostrar notas que contenham todos os termos. Escape limpa a busca; filtrar não deve apagar o rascunho aberto.\n'
 printf 'No editor, clique no seletor de coleção: o modal deve mostrar os nomes das coleções, nunca IDs. Escolha outra coleção, confira o nome no botão, salve e reabra a base para confirmar a persistência da mudança.\n'
 printf 'A janela não deve encolher abaixo da largura mínima. Com uma base aberta, a faixa de estatísticas deve desaparecer e a barra superior/espaçamentos devem ficar compactos, dando mais altura ao editor; ao fechar a base, as estatísticas voltam. No editor, o botão da coleção deve permanecer legível (nomes longos podem quebrar em linhas) e Salvar/Descartar devem ficar inteiros. Ao abrir uma nota salva, confira no topo as datas e horários de criação e última modificação; nota nova só mostra esses dados depois de salvar.\n'
-printf 'Para o ensaio automático na janela real de fechar/trocar base, execute ./testar_ui.command --sessao. Ele usa apenas cofres temporários e verifica cancelamentos, destruição dos widgets, liberação das miniaturas/rótulos e fonte Markdown preservada após salvar/reabrir.\n'
+printf 'Execute ./testar_ui.command --sessao para testar a contagem, ⌘B, ⌘I, 100 ciclos de foco, troca de bases e reabertura do Markdown.\n'
+printf 'Na nota vazia, escreva “A noite caiu” no corpo. Confira 3 palavras antes de salvar e em Expandir escrita. Selecione noite e use ⌘B, depois ⌘I. Visualizar deve mostrar noite em negrito e itálico, ainda com 3 palavras.\n'
+printf 'Volte a Editar e repita o atalho na palavra para retirar um estilo. Sem seleção, use ⌘I e digite entre os asteriscos. Confira o novo total e reabra após salvar.\n'
+printf 'Altere uma nota, expanda a escrita e clique em Visualizar. Escape deve sair do foco sem diálogo. Pressione Escape novamente, cancele a confirmação e clique em Editar. Confira o rascunho intacto.\n'
 printf 'Regressão de Fechar base com nota nova: use Command+N, digite título e corpo, expanda a escrita com Control+Command+E e clique Fechar base. Cancelar deve manter o cofre aberto e o rascunho intacto; repetir e escolher Descartar deve fechar o cofre, e a nota não deve existir ao reabrir; criar outra nota, escolher Salvar deve fechar o cofre, e a nota deve existir ao reabrir. Em cada etapa, a janela deve voltar a um estado conhecido e responsivo. Anote se uma nota nova ainda completamente vazia fecha sem diálogo.\n'
 printf 'Abra Filtrar: escolha uma coleção e uma hashtag, aplique e confira que ambos restringem a lista junto com a busca. Use Todas as coleções/hashtags para limpar; Escape cancela sem alterar filtros. Fechar a base limpa os filtros.\n'
 printf 'Abra Ordenar e experimente última edição, data de criação e título em ordem crescente/decrescente. A ordem escolhida deve mudar a lista e voltar ao padrão ao trocar de base.\n'

@@ -1,4 +1,6 @@
 import os
+import re
+import unicodedata
 import tkinter as tk
 import calendar as month_calendar
 from dataclasses import dataclass
@@ -32,6 +34,7 @@ DEFAULT_SORT_MODE = "updated_desc"
 APP_VERSION = "1.0"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
+WORD_PATTERN = re.compile(r"[^\W_]+(?:[-'’‑][^\W_]+)*")
 APP_ICON_PATH = Path(__file__).with_name("assets") / "icon.png"
 SORT_OPTIONS = (
     ("updated_desc", "Última edição — mais recentes primeiro"),
@@ -53,6 +56,12 @@ MONTH_NAMES_PT = (
     "", "janeiro", "fevereiro", "março", "abril", "maio", "junho",
     "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 )
+
+
+def word_count_label(body: str) -> str:
+    """Conta palavras e números do corpo Markdown, preservando hífens e apóstrofos internos."""
+    count = sum(1 for _ in WORD_PATTERN.finditer(unicodedata.normalize("NFC", body)))
+    return "1 palavra" if count == 1 else f"{count} palavras"
 
 
 def local_created_date(entry: dict) -> date:
@@ -195,7 +204,7 @@ THEME = UITheme(
     state_icon_background="#f1f2ec", state_icon_foreground="#6d826f",
     state_title="#38453b", selected_navigation_background="#e4e5dd",
     selected_navigation_foreground="#273b30", locked_status="#5b655c",
-    welcome_title="#252c27", calendar_count="#b32632", empty_state_border="#dcdcd3",
+    welcome_title="#252c27", calendar_count="#a0202c", empty_state_border="#dcdcd3",
     on_primary_button="#202622", primary_button_background="#c8d5c7",
     primary_button_active_background="#c0cfbe",
     secondary_button_background="#dfe4dc", secondary_button_active_background="#cfd8cc",
@@ -226,7 +235,7 @@ THEME = UITheme(
         path_dialog_size=(720, 520), path_dialog_padding=20,
         choice_dialog_size=(440, 380), choice_dialog_padding=22,
         filter_dialog_size=(560, 560), filter_dialog_padding=22,
-        calendar_dialog_size=(516, 520),
+        calendar_dialog_size=(516, 476),
         unsaved_dialog_size=(520, 220), unsaved_dialog_padding=24,
         notes_list_width=190, notes_list_gap=18,
         focus_editor_horizontal_margin=48,
@@ -883,19 +892,14 @@ def _authorize_sandbox_folder(parent, initialdir, home, allowed_root=None):
 
 
 def _vault_dialog_initial_directory(test_profile: str | None) -> Path:
-    """Escolhe pasta inicial respeitando o perfil de teste e a última base válida."""
+    """Inicia em Documentos ou no perfil sintético, antes da autorização nativa."""
     if test_profile:
         return Path(test_profile)
-    last_vault = load_last_vault()
-    if last_vault is not None:
-        try:
-            resolved = Path(last_vault).expanduser().resolve(strict=True)
-            if resolved.is_file():
-                return resolved.parent
-        except (OSError, RuntimeError):
-            pass
     home = container_home()
-    return default_vault_directory(home) if home is not None else Path.home()
+    # No app empacotado, Path.home() aponta para o container. O painel nativo
+    # recebe o caminho externo sem tentar listar Documentos antes da autorização.
+    user_home = home.parents[3] if home is not None else Path.home()
+    return user_home / "Documents"
 
 
 class ChoiceDialog:
@@ -1187,7 +1191,7 @@ class CalendarDialog:
         self.days_panel = tk.Frame(panel, bg=THEME.state_panel)
         self.days_panel.pack(fill="both", expand=True)
         tk.Label(
-            panel, text="Em vermelho, a quantidade de notas criadas em cada dia.",
+            panel, text="O número em vermelho após · indica quantas notas foram criadas no dia.",
             bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
         ).pack(anchor="w", pady=(6, 0))
         actions = tk.Frame(panel, bg=THEME.state_panel)
@@ -1223,30 +1227,37 @@ class CalendarDialog:
                     )
         for column in range(7):
             self.days_panel.grid_columnconfigure(column, weight=1, uniform="calendar-day")
-        for row in range(1, 7):
-            self.days_panel.grid_rowconfigure(row, weight=1, uniform="calendar-week")
 
     def _render_day_button(self, row, column, day_number):
         selected_date = self.month.replace(day=day_number)
         count = self.counts.get(selected_date, 0)
         prefix = "✓ " if selected_date == self.selected else ""
-        cell = tk.Frame(self.days_panel, bg=THEME.state_panel)
-        cell.grid(row=row, column=column, sticky="nsew", padx=2, pady=2)
+        day = f"{prefix}{day_number}"
         button = make_button(
-            cell, f"{prefix}{day_number}",
+            self.days_panel, day,
             "primary" if selected_date == self.selected else "secondary",
-            pady=2, command=lambda: self.choose(selected_date),
+            pady=7, command=lambda: self.choose(selected_date),
         )
-        button.configure(padx=0)
-        button.pack(fill="x")
+        button.configure(width=7, padx=0)
+        button.grid(row=row, column=column, sticky="nsew", padx=2, pady=2)
         if count:
-            counter = tk.Label(
-                cell, text=str(count), bg=THEME.state_panel, fg=THEME.calendar_count,
-                font=THEME.font_label + ("bold",), pady=0, cursor="hand2",
-            )
-            counter.pack(fill="x")
-            counter.bind("<Button-1>", lambda _event: button.invoke())
+            self._show_inline_count(button, day, count)
         return button
+
+    def _show_inline_count(self, button, day, count):
+        """Mantém dia e total na mesma linha, com a ação de teclado do botão original."""
+        # Tk aceita uma única cor por botão. A linha central permite colorir só o total.
+        background = button.cget("background")
+        line = tk.Frame(button, bg=background)
+        line.place(relx=0.5, rely=0.5, anchor="center")
+        size = THEME.font_button if len(str(count)) < 3 else THEME.font_tiny
+        for text, color in ((f"{day} · ", button.cget("fg")), (str(count), THEME.calendar_count)):
+            label = tk.Label(
+                line, text=text, fg=color, bg=background, font=size,
+                padx=0, pady=0, borderwidth=0,
+            )
+            label.pack(side="left")
+            label.bind("<Button-1>", lambda _event: button.invoke())
 
     def _shift_month(self, offset):
         month_index = self.month.year * 12 + self.month.month - 1 + offset
@@ -1583,7 +1594,7 @@ class CadernoApp:
             "title_entry", "body_editor", "body_preview", "tags_entry", "title_dates",
             "collection_choice", "collection_selector", "favorite_button", "note_list",
             "editor_panel", "note_list_panel", "title_header", "metadata_panel",
-            "body_header", "body_label", "body_mode_button", "focus_button",
+            "body_header", "body_label", "word_count", "body_mode_button", "focus_button",
             "body_frame", "body_scrollbar", "preview_scrollbar", "editor_actions",
             "delete_entry_button", "attachment_panel", "attachment_canvas",
             "attachment_list", "attachment_window",
@@ -2156,6 +2167,9 @@ class CadernoApp:
         self.body_scrollbar.pack(side="right", fill="y")
         self.body_editor.configure(yscrollcommand=self.body_scrollbar.set)
         self.body_editor.insert("1.0", body)
+        self._attach_word_count(body)
+        self.body_editor.bind("<Command-b>", lambda _event: self._toggle_emphasis("**"))
+        self.body_editor.bind("<Command-i>", lambda _event: self._toggle_emphasis("*"))
         self.body_editor.bind("<KP_Enter>", self._insert_note_newline)
         self.body_preview = None
         self.preview_scrollbar = None
@@ -2164,7 +2178,39 @@ class CadernoApp:
             self.favorite_button, self.body_editor,
         ):
             widget.bind("<Command-s>", self._save_shortcut)
-            widget.bind("<Escape>", self._cancel_edit_shortcut)
+            widget.bind("<Escape>", self._editor_escape_shortcut)
+
+    def _attach_word_count(self, body):
+        """Agrupa edições rápidas e cancela a contagem ao destruir o editor da nota."""
+        editor = self.body_editor
+        self.word_count = tk.Label(
+            self.body_header, text=word_count_label(body), bg=THEME.state_panel,
+            fg=THEME.muted, font=THEME.font_label,
+        )
+        self.word_count.pack(side="left", padx=(8, 0))
+        pending = None
+
+        def update_count():
+            nonlocal pending
+            pending = None
+            self.word_count.configure(text=word_count_label(editor.get("1.0", "end-1c")))
+
+        def cancel_count(_event):
+            nonlocal pending
+            if pending is not None:
+                editor.after_cancel(pending)
+                pending = None
+
+        def on_edit(_event):
+            nonlocal pending
+            if editor.edit_modified():
+                editor.edit_modified(False)
+                if pending is None:
+                    pending = editor.after(180, update_count)
+
+        editor.edit_modified(False)
+        editor.bind("<<Modified>>", on_edit)
+        editor.bind("<Destroy>", cancel_count)
 
     def _initialize_editor_attachments(self, entry):
         snapshot = self.session.snapshot
@@ -2326,12 +2372,13 @@ class CadernoApp:
         self.body_preview.configure(yscrollcommand=self.preview_scrollbar.set)
         self._configure_preview_tags()
         self.body_preview.bind("<Command-s>", self._save_shortcut)
-        self.body_preview.bind("<Escape>", self._cancel_edit_shortcut)
+        self.body_preview.bind("<Escape>", self._editor_escape_shortcut)
 
     def _configure_preview_tags(self):
         styles = {
             "bold": {"font": (*THEME.font_text[:2], "bold")},
             "italic": {"font": (*THEME.font_text[:2], "italic")},
+            "bold_italic": {"font": (*THEME.font_text[:2], "bold italic")},
             "strike": {"overstrike": True},
             "code": {"font": THEME.font_fixed, "background": "#e9ece7"},
             "link": {"foreground": THEME.green, "underline": True},
@@ -2354,6 +2401,8 @@ class CadernoApp:
             end = self.body_preview.index("end-1c")
             for style in segment.styles:
                 self.body_preview.tag_add(style, start, end)
+            if "bold" in segment.styles and "italic" in segment.styles:
+                self.body_preview.tag_add("bold_italic", start, end)
         self.body_preview.configure(state="disabled")
 
     def _render_editor_actions(self):
@@ -2417,7 +2466,6 @@ class CadernoApp:
         self.content_panel.configure(padx=0, pady=0)
         self.state_area.configure(padx=0, pady=0)
         self._configure_focus_editor_layout(True)
-        self.body_editor.bind("<Escape>", self._exit_focus_shortcut)
         self._focus_escape_binding = self.root.bind(
             "<Escape>", self._exit_focus_shortcut, add="+",
         )
@@ -2466,7 +2514,6 @@ class CadernoApp:
             pady=THEME.layout.state_vertical_padding,
         )
         self._configure_focus_editor_layout(False)
-        self.body_editor.bind("<Escape>", self._cancel_edit_shortcut)
         binding = getattr(self, "_focus_escape_binding", None)
         if binding:
             self.root.unbind("<Escape>", binding)
@@ -2481,6 +2528,48 @@ class CadernoApp:
         self.editor_panel.configure(bg=background)
         border = 0 if expanded else THEME.layout.highlight_thickness
         self.body_editor.configure(highlightthickness=border)
+
+    def _toggle_emphasis(self, marker):
+        """Alterna ênfase Markdown em uma única ação de desfazer, mantendo a seleção."""
+        editor = self.body_editor
+        selection = editor.tag_ranges("sel")
+        start = end = editor.index("insert")
+        if selection:
+            first, last = selection
+            text = editor.get(first, last)
+            if not text.strip():
+                return "break"
+            start = editor.index(f"{first} + {len(text) - len(text.lstrip())} chars")
+            end = editor.index(f"{last} - {len(text) - len(text.rstrip())} chars")
+
+        # Asteriscos duplos são negrito, triplos combinam os dois estilos.
+        left = editor.get(f"{start} - 3 chars", start)
+        right = editor.get(end, f"{end} + 3 chars")
+        depth = min(len(left) - len(left.rstrip("*")), len(right) - len(right.lstrip("*")))
+        remove = depth in (len(marker), 3)
+        width = len(marker)
+        editor.edit_separator()
+        editor.configure(autoseparators=False)
+        try:
+            editor.tag_remove("sel", "1.0", "end")
+            if remove:
+                editor.delete(end, f"{end} + {width} chars")
+                editor.delete(f"{start} - {width} chars", start)
+                offset = -width
+            else:
+                editor.insert(end, marker)
+                editor.insert(start, marker)
+                offset = width
+            first = editor.index(f"{start} {offset:+d} chars")
+            last = editor.index(f"{end} {offset:+d} chars")
+            if selection:
+                editor.tag_add("sel", first, last)
+            editor.mark_set("insert", last)
+            editor.see("insert")
+        finally:
+            editor.configure(autoseparators=True)
+            editor.edit_separator()
+        return "break"
 
     def _insert_note_newline(self, _event=None):
         """Insere uma quebra de linha ao receber Enter do teclado numérico."""
@@ -2528,7 +2617,10 @@ class CadernoApp:
         self.save_entry()
         return "break"
 
-    def _cancel_edit_shortcut(self, _event=None):
+    def _editor_escape_shortcut(self, _event=None):
+        """Consome Escape uma vez por evento, inclusive na prévia Markdown."""
+        if self.focus_mode:
+            return self._exit_focus_shortcut()
         self._confirm_pending_changes()
         return "break"
 
@@ -3214,12 +3306,11 @@ def make_button(
         "secondary": THEME.secondary_button,
     }
     try:
-        style = styles[variant]
+        enabled_style = styles[variant]
     except KeyError as error:
         raise ValueError(f"Variante de botão desconhecida: {variant}") from error
-    if state == "disabled":
-        style = THEME.disabled_button
-    return tk.Button(
+    style = THEME.disabled_button if state == "disabled" else enabled_style
+    button = tk.Button(
         parent,
         text=label,
         bg=style.background,
@@ -3235,7 +3326,33 @@ def make_button(
         padx=THEME.layout.button_horizontal_padding,
         pady=pady,
         font=THEME.font_button,
-        cursor="arrow" if state == "disabled" else "hand2",
+        cursor="arrow",
         command=command,
         state=state,
     )
+    _bind_button_hover(button, style.background, enabled_style.active_background)
+    return button
+
+
+def _bind_button_hover(button, background, hover):
+    """Realça o botão e os rótulos do calendário juntos, inclusive no Tk Aqua."""
+    def paint(color):
+        button.configure(bg=color, highlightbackground=color)
+        for line in button.winfo_children():
+            line.configure(bg=color)
+            for label in line.winfo_children():
+                label.configure(bg=color)
+
+    def enter(_event):
+        if button.cget("state") != "disabled":
+            paint(hover)
+
+    def leave(event):
+        # O Tk envia Leave também ao entrar nos rótulos internos do dia.
+        inside = 0 <= event.x < button.winfo_width() and 0 <= event.y < button.winfo_height()
+        if inside and button.winfo_children():
+            return
+        paint(background)
+
+    button.bind("<Enter>", enter)
+    button.bind("<Leave>", leave)

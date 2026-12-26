@@ -19,7 +19,10 @@ def test_small_text_palette_meets_wcag_aa_contrast_on_its_backgrounds():
         (theme.muted, theme.sidebar),
         (theme.muted, theme.panel),
         (theme.muted, theme.state_panel),
-        (theme.calendar_count, theme.state_panel),
+        (theme.calendar_count, theme.primary_button.background),
+        (theme.calendar_count, theme.primary_button.active_background),
+        (theme.calendar_count, theme.secondary_button.background),
+        (theme.calendar_count, theme.secondary_button.active_background),
         (theme.green, theme.paper),
         (theme.muted, theme.disabled_button.background),
         (theme.sage, theme.paper),
@@ -54,6 +57,9 @@ def test_create_and_close_vault_buttons_have_readable_normal_and_active_colors(m
     configured = {}
 
     class FakeButton:
+        def bind(self, event, callback):
+            pass
+
         def __init__(self, _parent, **options):
             configured.update(options)
 
@@ -63,6 +69,7 @@ def test_create_and_close_vault_buttons_have_readable_normal_and_active_colors(m
         ("secondary", ui.THEME.secondary_button),
     ):
         ui.make_button(None, "test", variant, pady=8)
+        assert configured["cursor"] == "arrow"
         assert configured["bg"] == style.background
         assert configured["fg"] == style.foreground
         assert configured["activebackground"] == style.active_background
@@ -77,12 +84,16 @@ def test_disabled_button_uses_the_shared_disabled_theme(monkeypatch):
     configured = {}
 
     class FakeButton:
+        def bind(self, event, callback):
+            pass
+
         def __init__(self, _parent, **options):
             configured.update(options)
 
     monkeypatch.setattr(ui.tk, "Button", FakeButton)
     ui.make_button(None, "test", "primary", pady=8, state="disabled")
 
+    assert configured["cursor"] == "arrow"
     assert configured["bg"] == ui.THEME.disabled_button.background
     assert configured["fg"] == ui.THEME.disabled_button.foreground
     assert configured["activebackground"] == ui.THEME.disabled_button.active_background

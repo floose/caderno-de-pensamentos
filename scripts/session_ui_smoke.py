@@ -84,6 +84,91 @@ def _preview_and_reopen(app, path):
         reopened.close()
 
 
+def _wait_for_count(app, expected):
+    """Espera a atualização adiada do rascunho na fila de eventos Tk."""
+    ready = tk.BooleanVar(app.root)
+    app.root.after(300, ready.set, True)
+    app.root.wait_variable(ready)
+    assert app.word_count.winfo_ismapped()
+    assert app.word_count.cget("text") == expected
+
+
+def _check_writing_tools(app):
+    """Testa a contagem do rascunho e os atalhos com eventos Tk no editor real."""
+    editor = app.body_editor
+    editor.delete("1.0", "end")
+    _wait_for_count(app, "0 palavras")
+    editor.insert("1.0", "A")
+    _wait_for_count(app, "1 palavra")
+    editor.insert("end-1c", " noite caiu")
+    app.enter_note_focus()
+    app.root.update()
+    editor.focus_force()
+    app.root.update()
+    assert app.root.focus_get() is editor
+    editor.tag_add("sel", "1.1", "1.8")
+    editor.event_generate("<Command-b>")
+    assert editor.get("1.0", "end-1c") == "A **noite** caiu"
+    editor.event_generate("<Command-i>")
+    assert editor.get("1.0", "end-1c") == "A ***noite*** caiu"
+    app.toggle_body_preview()
+    _wait_for_count(app, "3 palavras")
+    assert app.body_preview.tag_ranges("bold_italic")
+    app.toggle_body_preview()
+    editor.focus_force()
+    app.root.update()
+    editor.event_generate("<Command-b>")
+    assert editor.get("1.0", "end-1c") == "A *noite* caiu"
+    editor.event_generate("<Command-i>")
+    assert editor.get("1.0", "end-1c") == "A noite caiu"
+    editor.tag_remove("sel", "1.0", "end")
+    editor.mark_set("insert", "end-1c")
+    editor.event_generate("<Command-b>")
+    editor.insert("insert", "!")
+    assert editor.get("1.0", "end-1c") == "A noite caiu**!**"
+    editor.edit_undo()
+    editor.edit_undo()
+    assert editor.get("1.0", "end-1c") == "A noite caiu"
+    app.exit_note_focus()
+    editor.delete("1.0", "end")
+    editor.insert("1.0", SOURCE)
+
+
+def _check_focus_escape(app):
+    """Repete o foco no mesmo editor e confere Escape com rascunho na prévia."""
+    editor = app.body_editor
+    editor.insert("end-1c", " rascunho sintético")
+    draft = editor.get("1.0", "end-1c")
+    _wait_for_count(app, ui.word_count_label(draft))
+    initial = len(app.root.tk.call("info", "commands"))
+    for _ in range(100):
+        app.enter_note_focus()
+        app.exit_note_focus()
+    app.root.update()
+    delta = len(app.root.tk.call("info", "commands")) - initial
+    print(f"Comandos Tcl adicionais após 100 ciclos de foco: {delta}")
+    assert delta == 0 and app.body_editor is editor
+
+    original = ui.ask_unsaved_changes
+    prompts = []
+    ui.ask_unsaved_changes = lambda _parent: (prompts.append(True), "cancel")[1]
+    try:
+        app.enter_note_focus()
+        app.toggle_body_preview()
+        app.body_preview.focus_force()
+        app.root.update()
+        app.body_preview.event_generate("<Escape>")
+        assert not app.focus_mode and not prompts
+        app.body_preview.event_generate("<Escape>")
+        assert len(prompts) == 1
+        app.toggle_body_preview()
+        assert editor.get("1.0", "end-1c") == draft
+        editor.delete("1.0", "end")
+        editor.insert("1.0", SOURCE)
+    finally:
+        ui.ask_unsaved_changes = original
+
+
 def _check_new_entry_shortcut(app):
     """Compara o alinhamento da barra lateral e cria um texto pelo teclado."""
     app.root.update()
@@ -114,6 +199,8 @@ def _exercise(app, first_path, second_path):
     app.unlock(first_path)
     _check_new_entry_shortcut(app)
     _preview_and_reopen(app, first_path)
+    _check_writing_tools(app)
+    _check_focus_escape(app)
     _assert_cancel_keeps_draft(app, second_path)
     app.toggle_body_preview()
     old_session, record = app.session, _old_view(app)
@@ -151,6 +238,7 @@ def _run_window(first_path, second_path):
         try:
             _exercise(app, first_path, second_path)
             result.update(status="PASS", closed=True, switched=True, cancelled_draft_preserved=True,
+                          word_count=True, emphasis_shortcuts=True,
                           old_widgets_destroyed=True, thumbnails_released=True, labels_released=True,
                           formulas_literal=True, markdown_reopened=True)
         except Exception as error:

@@ -35,6 +35,31 @@ def test_sandbox_paths_reject_links(paths):
     assert not sandbox.allowed_path(alias / "nota.cpv", home)
 
 
+@pytest.mark.parametrize("action", ["create", "choose"])
+def test_sandbox_starts_in_user_documents_and_limits_access_to_selection(paths, monkeypatch, action):
+    user, home, private, documents = paths
+    monkeypatch.delenv("CADERNO_UI_TEST_PROFILE", raising=False)
+    monkeypatch.setattr(ui, "container_home", lambda: home)
+    monkeypatch.setattr(ui, "load_last_vault", lambda: private / "previous.cpv")
+    chooser = Mock(side_effect=["", str(documents)])
+    monkeypatch.setattr(ui.filedialog, "askdirectory", chooser)
+    dialog = Mock(return_value=Mock(result=None))
+    monkeypatch.setattr(ui, "PathDialog", dialog)
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.root = Mock()
+    select = getattr(app, action)
+
+    select()
+    dialog.assert_not_called()
+    select()
+
+    assert [call.kwargs["initialdir"] for call in chooser.call_args_list] == [
+        str(user / "Documents"), str(user / "Documents"),
+    ]
+    dialog.assert_called_once()
+    assert dialog.call_args.args[2:4] == (documents, documents)
+
+
 def test_native_folder_authorization_limits_path_dialog(paths, monkeypatch):
     _, home, private, documents = paths
     monkeypatch.setattr(ui, "container_home", lambda: home)

@@ -51,6 +51,11 @@ export PYTHONDONTWRITEBYTECODE=1
     "$PROJECT_ROOT/scripts/packaged_entry.py"
 
 APP_BUNDLE="$BUILD_ROOT/dist/Caderno.app"
+# O Finder e a janela exibem a mesma versão. O plist integra a assinatura.
+APP_VERSION=$(PYTHONPATH="$PROJECT_ROOT/src" "$PYTHON_BIN" -c 'from caderno.ui import APP_VERSION; print(APP_VERSION)')
+INFO_PLIST="$APP_BUNDLE/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$INFO_PLIST"
+plutil -replace CFBundleVersion -string "$APP_VERSION" "$INFO_PLIST"
 codesign --force --sign - --entitlements "$PROJECT_ROOT/scripts/sandbox_app.entitlements" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 codesign -d --entitlements :- "$APP_BUNDLE"
