@@ -1647,6 +1647,7 @@ def test_main_window_applies_minimum_size_from_shared_layout(monkeypatch):
 
 def test_new_entry_inherits_the_current_collection_after_pending_changes_are_resolved():
     app = bare_app()
+    app.title_entry = Mock()
     app.session = Mock()
     app._confirm_pending_changes = Mock(return_value=True)
     app._editor_metadata = Mock(return_value=("collection-current", []))
@@ -1654,6 +1655,7 @@ def test_new_entry_inherits_the_current_collection_after_pending_changes_are_res
     app.new_entry()
 
     assert app.new_entry_collection_id == "collection-current"
+    app.title_entry.focus_set.assert_called_once_with()
     assert app.active_entry_id is None
     app.refresh_notes.assert_called_once_with()
 

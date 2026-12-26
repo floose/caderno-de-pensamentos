@@ -22,6 +22,11 @@ def _run_ui_flow(profile: Path) -> None:
     app = ui.CadernoApp(root)
     assert root.minsize()[0] >= 1000
     try:
+        section = app.welcome_area.winfo_children()[0]
+        assert section.cget("text") == "Seu arquivo pessoal"
+        assert section.cget("fg") == ui.THEME.green
+        assert root.tk.splitlist(section.cget("font")) == tuple(map(str, ui.THEME.font_section))
+        assert app.state_area.winfo_children()[0].cget("text") == "Seu caderno começa com uma ideia."
         _run_smoke_stage("ícone e barra lateral", lambda: _exercise_sidebar_brand(app))
         _run_smoke_stage("cancelar seletor", lambda: _exercise_path_dialog_cancel(root, profile))
         _run_smoke_stage("criar cofre", lambda: _create_empty_vault(app, vault_path))
@@ -61,7 +66,9 @@ def _exercise_sidebar_brand(app):
         assert logos[0].winfo_viewable()
         assert logos[0].winfo_width() >= photo.width() and logos[0].winfo_height() >= photo.height()
     texts = [widget.cget("text") for widget in widgets if isinstance(widget, (tk.Label, tk.Button))]
-    assert "Caderno" in texts and "+  Novo texto" in texts
+    assert "Caderno" in texts and ui.NEW_ENTRY_LABEL in texts
+    assert "Coleções" in texts and "⌘N" in app.new_entry_button.cget("text")
+    assert app.topbar.winfo_children()[-1].cget("text") == "Versão 1.0"
     assert not any(name in text for text in texts for name in ("Recentes", "Favoritos", "Configurações", "c."))
 
 

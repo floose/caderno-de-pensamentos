@@ -110,6 +110,8 @@ if [ "${1:-}" = "--limite" ]; then
 fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
+printf 'Entrada: confira Versão 1.0 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções.\n'
+printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o 2 vermelho abaixo do dia e clique nele para filtrar.\n'
 printf 'Confira o novo ícone de perfil de rosto no canto superior esquerdo: o fundo transparente deve deixar a cor da barra lateral aparecer, sem retângulo branco. A barra lateral deve mostrar Novo texto, Coleções e os controles da base, sem Recentes, Favoritos ou Configurações. Os favoritos continuam disponíveis no editor e no filtro; a ordenação por data continua em Ordenar. No .app reconstruído, confira também o ícone do Dock.\n'
 printf 'Para testar o alerta de 100 MB úteis, execute ./testar_ui.command --limite. Isso cria um cofre sintético novo próximo do teto; abra com a senha impressa, acrescente 300 letras à nota ativa e use Command+S: deve surgir Limite do caderno excedido, com o rascunho intacto. Remova as letras e salve novamente: deve funcionar. O modo normal não gera esse arquivo grande.\n'
 printf 'Na janela, crie uma coleção pelo +: a entrada do nome e os alertas devem usar diálogos do próprio Caderno, com cores e fontes do tema. Escape cancela a entrada; Enter ou Criar confirma.\n'

@@ -29,6 +29,8 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
+APP_VERSION = "1.0"
+NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
 APP_ICON_PATH = Path(__file__).with_name("assets") / "icon.png"
 SORT_OPTIONS = (
@@ -92,7 +94,6 @@ class UILayout:
     search_vertical_padding: int
     search_bottom_padding: int
     state_description_wrap: int
-    state_icon_bottom_padding: int
     state_description_padding: tuple
     state_action_padding: int
     welcome_title_padding: tuple
@@ -110,6 +111,7 @@ class UILayout:
     choice_dialog_padding: int
     filter_dialog_size: tuple
     filter_dialog_padding: int
+    calendar_dialog_size: tuple
     unsaved_dialog_size: tuple
     unsaved_dialog_padding: int
     notes_list_width: int
@@ -138,6 +140,7 @@ class UITheme:
     selected_navigation_foreground: str
     locked_status: str
     welcome_title: str
+    calendar_count: str
     empty_state_border: str
     on_primary_button: str
     primary_button_background: str
@@ -152,6 +155,8 @@ class UITheme:
     font_label: tuple
     font_tiny: tuple
     font_brand_name: tuple
+    font_section: tuple
+    font_collection_add: tuple
     font_brand_subtitle: tuple
     font_icon: tuple
     font_title: tuple
@@ -190,7 +195,7 @@ THEME = UITheme(
     state_icon_background="#f1f2ec", state_icon_foreground="#6d826f",
     state_title="#38453b", selected_navigation_background="#e4e5dd",
     selected_navigation_foreground="#273b30", locked_status="#5b655c",
-    welcome_title="#252c27", empty_state_border="#dcdcd3",
+    welcome_title="#252c27", calendar_count="#b32632", empty_state_border="#dcdcd3",
     on_primary_button="#202622", primary_button_background="#c8d5c7",
     primary_button_active_background="#c0cfbe",
     secondary_button_background="#dfe4dc", secondary_button_active_background="#cfd8cc",
@@ -199,6 +204,7 @@ THEME = UITheme(
     font_fixed=("Courier New", 12), font_button=("Arial", 12, "bold"),
     font_label=("Arial", 11), font_tiny=("Arial", 10),
     font_brand_name=("Arial", 12, "bold"),
+    font_section=("Georgia", 16, "bold"), font_collection_add=("Arial", 18, "bold"),
     font_brand_subtitle=("Georgia", 11, "italic"), font_icon=("Georgia", 22),
     font_title=("Georgia", 34), font_heading=("Georgia", 22),
     font_summary=("Georgia", 18), font_mono_small=("Courier New", 10),
@@ -210,7 +216,7 @@ THEME = UITheme(
         state_vertical_padding=34, button_horizontal_padding=12,
         highlight_thickness=1, button_vertical_padding=9,
         search_gap=12, search_vertical_padding=10, search_bottom_padding=18,
-        state_description_wrap=480, state_icon_bottom_padding=10,
+        state_description_wrap=480,
         state_description_padding=(7, 15), state_action_padding=3,
         welcome_title_padding=(9, 4), summary_vertical_padding=(27, 23),
         password_dialog_size=(480, 300), password_dialog_padding=24,
@@ -220,6 +226,7 @@ THEME = UITheme(
         path_dialog_size=(720, 520), path_dialog_padding=20,
         choice_dialog_size=(440, 380), choice_dialog_padding=22,
         filter_dialog_size=(560, 560), filter_dialog_padding=22,
+        calendar_dialog_size=(516, 520),
         unsaved_dialog_size=(520, 220), unsaved_dialog_padding=24,
         notes_list_width=190, notes_list_gap=18,
         focus_editor_horizontal_margin=48,
@@ -1180,7 +1187,7 @@ class CalendarDialog:
         self.days_panel = tk.Frame(panel, bg=THEME.state_panel)
         self.days_panel.pack(fill="both", expand=True)
         tk.Label(
-            panel, text="O número após · indica quantas notas foram criadas no dia.",
+            panel, text="Em vermelho, a quantidade de notas criadas em cada dia.",
             bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
         ).pack(anchor="w", pady=(6, 0))
         actions = tk.Frame(panel, bg=THEME.state_panel)
@@ -1193,8 +1200,6 @@ class CalendarDialog:
             actions, "Cancelar", "secondary", pady=7, command=self.cancel,
         ).pack(side="right")
         self._render_days()
-        self.window.geometry("480x440")
-        self.window.minsize(480, 440)
 
     def _render_days(self):
         for child in self.days_panel.winfo_children():
@@ -1218,19 +1223,29 @@ class CalendarDialog:
                     )
         for column in range(7):
             self.days_panel.grid_columnconfigure(column, weight=1, uniform="calendar-day")
+        for row in range(1, 7):
+            self.days_panel.grid_rowconfigure(row, weight=1, uniform="calendar-week")
 
     def _render_day_button(self, row, column, day_number):
         selected_date = self.month.replace(day=day_number)
         count = self.counts.get(selected_date, 0)
         prefix = "✓ " if selected_date == self.selected else ""
-        label = f"{prefix}{day_number} · {count}" if count else f"{prefix}{day_number}"
+        cell = tk.Frame(self.days_panel, bg=THEME.state_panel)
+        cell.grid(row=row, column=column, sticky="nsew", padx=2, pady=2)
         button = make_button(
-            self.days_panel, label,
+            cell, f"{prefix}{day_number}",
             "primary" if selected_date == self.selected else "secondary",
-            pady=7, command=lambda value=selected_date: self.choose(value),
+            pady=2, command=lambda: self.choose(selected_date),
         )
-        button.configure(width=7)
-        button.grid(row=row, column=column, sticky="nsew", padx=2, pady=2)
+        button.configure(padx=0)
+        button.pack(fill="x")
+        if count:
+            counter = tk.Label(
+                cell, text=str(count), bg=THEME.state_panel, fg=THEME.calendar_count,
+                font=THEME.font_label + ("bold",), pady=0, cursor="hand2",
+            )
+            counter.pack(fill="x")
+            counter.bind("<Button-1>", lambda _event: button.invoke())
         return button
 
     def _shift_month(self, offset):
@@ -1262,7 +1277,7 @@ class CalendarDialog:
 
     def _center_on_parent(self, parent):
         self.window.update_idletasks()
-        width, height = 516, 476
+        width, height = THEME.layout.calendar_dialog_size
         x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
         y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
         self.window.geometry(f"{width}x{height}+{x}+{y}")
@@ -2536,6 +2551,8 @@ class CadernoApp:
         self.new_entry_collection_id = self._editor_metadata()[0]
         self.active_entry_id = None
         self.refresh_notes()
+        if not self.focus_mode:
+            self.title_entry.focus_set()
 
     def _editor_values(self):
         return self.title_entry.get(), self.body_editor.get("1.0", "end-1c")
@@ -2789,10 +2806,6 @@ class CadernoApp:
         for child in self.state_area.winfo_children():
             child.destroy()
         tk.Label(
-            self.state_area, text="✳", bg=THEME.state_icon_background,
-            fg=THEME.state_icon_foreground, font=THEME.font_icon, width=3,
-        ).pack(pady=(0, THEME.layout.state_icon_bottom_padding))
-        tk.Label(
             self.state_area, text=title, bg=THEME.state_panel,
             fg=THEME.state_title, font=THEME.font_heading,
         ).pack()
@@ -2962,7 +2975,7 @@ def build_sidebar(parent: tk.Widget, app: CadernoApp) -> None:
 
     build_brand(sidebar)
     app.new_entry_button = make_button(
-        sidebar, "+  Novo texto", "primary", pady=11, command=app.new_entry, state="disabled",
+        sidebar, NEW_ENTRY_LABEL, "primary", pady=11, command=app.new_entry, state="disabled",
     )
     app.new_entry_button.pack(fill="x", pady=(0, 20))
     build_collections(sidebar, app)
@@ -2999,12 +3012,13 @@ def build_collections(parent: tk.Widget, app: CadernoApp) -> None:
     heading = tk.Frame(parent, bg=THEME.sidebar)
     heading.pack(fill="x", pady=(4, 8))
     tk.Label(
-        heading, text="COLEÇÕES", bg=THEME.sidebar, fg=THEME.muted, font=THEME.font_mono_small
+        heading, text="Coleções", bg=THEME.sidebar, fg=THEME.ink, font=THEME.font_section,
     ).pack(side="left", padx=10)
     app.collection_add_button = make_button(
-        heading, "+", "secondary", pady=1, command=app.add_collection, state="disabled",
+        heading, "+", "secondary", pady=0, command=app.add_collection, state="disabled",
     )
-    app.collection_add_button.pack(side="right", padx=8)
+    app.collection_add_button.configure(font=THEME.font_collection_add, width=1, padx=4)
+    app.collection_add_button.pack(side="right", padx=10)
     app.collection_items = tk.Frame(parent, bg=THEME.sidebar)
     app.collection_items.pack(fill="x")
 
@@ -3071,7 +3085,7 @@ def build_topbar(parent: tk.Widget) -> tk.Frame:
     ).pack(side="left")
     tk.Label(
         topbar,
-        text="PROTÓTIPO VISUAL     ◷  Calendário",
+        text=f"Versão {APP_VERSION}",
         bg=THEME.paper,
         fg=THEME.sage,
         font=THEME.font_label,
@@ -3100,7 +3114,7 @@ def build_library(parent: tk.Widget, app: CadernoApp) -> None:
 
 def build_welcome(parent: tk.Widget) -> None:
     tk.Label(
-        parent, text="SEU ARQUIVO PESSOAL", bg=THEME.paper, fg=THEME.muted, font=THEME.font_mono_small
+        parent, text="Seu arquivo pessoal", bg=THEME.paper, fg=THEME.green, font=THEME.font_section,
     ).pack(anchor="w")
     tk.Label(
         parent,

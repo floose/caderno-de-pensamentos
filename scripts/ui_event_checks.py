@@ -1,5 +1,6 @@
 """Regressões reproduzíveis com widgets e eventos Tk reais, somente dados sintéticos."""
 
+from datetime import date
 from pathlib import Path
 import tkinter as tk
 
@@ -13,6 +14,29 @@ def _abort_dialogs(root, timed_out):
     for window in root.winfo_children():
         if isinstance(window, tk.Toplevel):
             window.destroy()
+
+
+def _check_calendar_counts(app):
+    """Confere seis semanas cheias, dia selecionado e clique na contagem vermelha."""
+    first = date(2026, 3, 1)
+    last = first.replace(day=31)
+    counts = {first.replace(day=day): day * 10 for day in range(1, 32)}
+    results = []
+    dialog = ui.CalendarDialog(app.root, first, counts, last, results.append)
+    try:
+        dialog.window.update()
+        assert dialog.clear_button.winfo_height() >= dialog.clear_button.winfo_reqheight()
+        button = dialog.day_buttons[31]
+        assert button.cget("text") == "✓ 31"
+        counter = button.master.winfo_children()[-1]
+        assert counter.cget("text") == "310"
+        assert counter.cget("fg") == ui.THEME.calendar_count
+        assert counter.winfo_height() >= counter.winfo_reqheight()
+        counter.event_generate("<Button-1>")
+        assert results == [("date", last)]
+    finally:
+        if dialog.window.winfo_exists():
+            dialog.cancel()
 
 
 def _calendar_action(app, action, selected_date):
@@ -54,6 +78,7 @@ def _calendar_action(app, action, selected_date):
 
 def exercise_calendar(app):
     """Aplica, cancela e limpa data; eventos pendentes não podem apagar o rascunho."""
+    _check_calendar_counts(app)
     entry = app._active_entry()
     selected_date = ui.local_created_date(entry)
     original_body = app.body_editor.get("1.0", "end-1c")

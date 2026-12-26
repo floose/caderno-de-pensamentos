@@ -19,6 +19,8 @@ def test_small_text_palette_meets_wcag_aa_contrast_on_its_backgrounds():
         (theme.muted, theme.sidebar),
         (theme.muted, theme.panel),
         (theme.muted, theme.state_panel),
+        (theme.calendar_count, theme.state_panel),
+        (theme.green, theme.paper),
         (theme.muted, theme.disabled_button.background),
         (theme.sage, theme.paper),
         (theme.primary_button.foreground, theme.primary_button.background),

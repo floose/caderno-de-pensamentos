@@ -38,6 +38,8 @@ def test_ui_typography_uses_readable_minimum_sizes():
     assert theme.font_label[1] >= 11
     assert theme.font_tiny[1] >= 10
     assert theme.font_mono_small[1] >= 10
+    assert theme.font_section[1] > theme.font_body[1]
+    assert "bold" in theme.font_section
 
 
 def test_ui_text_fits_at_default_and_minimum_window_widths():
@@ -51,7 +53,7 @@ def test_ui_text_fits_at_default_and_minimum_window_widths():
     assert layout.brand_icon_size + 2 * 10 + brand_text_width <= sidebar_content_width
     topbar_text_width = sum((
         _text_width(theme.font_label, "Seu espaço   /   Todos os textos"),
-        _text_width(theme.font_label, "PROTÓTIPO VISUAL     ◷  Calendário"),
+        _text_width(theme.font_label, f"Versão {ui.APP_VERSION}"),
     ))
 
     for window_width in (layout.minimum_window_size[0], layout.window_size[0]):
@@ -69,7 +71,7 @@ def test_ui_text_fits_at_default_and_minimum_window_widths():
             + 2 * layout.highlight_thickness
         )
         assert sidebar_button_width <= sidebar_content_width - 16
-        assert _text_width(theme.font_button, "+  Novo texto") + 2 * layout.button_horizontal_padding <= sidebar_content_width
+        assert _text_width(theme.font_button, ui.NEW_ENTRY_LABEL) + 2 * layout.button_horizontal_padding <= sidebar_content_width
         assert topbar_text_width <= content_width
 
         filter_button_width = (

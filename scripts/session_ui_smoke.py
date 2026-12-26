@@ -84,9 +84,35 @@ def _preview_and_reopen(app, path):
         reopened.close()
 
 
+def _check_new_entry_shortcut(app):
+    """Compara o alinhamento da barra lateral e cria um texto pelo teclado."""
+    app.root.update()
+    button = app.collection_add_button
+    title = button.master.winfo_children()[0]
+    assert title.cget("text") == "Coleções"
+    assert title.winfo_width() >= title.winfo_reqwidth()
+    assert button.winfo_width() >= button.winfo_reqwidth()
+    assert button.winfo_x() >= title.winfo_x() + title.winfo_width()
+    assert abs(title.winfo_y() * 2 + title.winfo_height()
+               - button.winfo_y() * 2 - button.winfo_height()) <= 2
+    assert "⌘N" in app.new_entry_button.cget("text")
+    previous_id = app.active_entry_id
+    assert previous_id is not None
+    app.body_editor.focus_force()
+    app.root.update()
+    app.body_editor.event_generate("<Command-n>")
+    app.root.update()
+    assert app.active_entry_id is None and app.title_entry.get() == ""
+    assert app.root.focus_get() is app.title_entry
+    app.select_entry(previous_id)
+    app.root.update()
+    assert app.active_entry_id == previous_id
+
+
 def _exercise(app, first_path, second_path):
     ui.ask_password = lambda *_args, **_kwargs: PASSWORD
     app.unlock(first_path)
+    _check_new_entry_shortcut(app)
     _preview_and_reopen(app, first_path)
     _assert_cancel_keeps_draft(app, second_path)
     app.toggle_body_preview()
