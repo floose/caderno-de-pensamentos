@@ -1694,6 +1694,16 @@ def test_main_window_applies_minimum_size_from_shared_layout(monkeypatch):
         for call in root.bind.call_args_list
         if hasattr(call.args[1], "__func__")
     ]
+    expected_shortcuts = {
+        "<Command-j>": ui.CadernoApp._focus_body_shortcut,
+        "<Command-f>": ui.CadernoApp._focus_search_shortcut,
+        "<Command-k>": ui.CadernoApp._collection_switcher_shortcut,
+    }
+    actual_shortcuts = {
+        call.args[0]: call.args[1].__func__
+        for call in root.bind.call_args_list if hasattr(call.args[1], "__func__")
+    }
+    assert all(actual_shortcuts[key] is handler for key, handler in expected_shortcuts.items())
 
 
 def test_new_entry_inherits_the_current_collection_after_pending_changes_are_resolved():
@@ -1746,6 +1756,92 @@ def test_new_note_and_focus_shortcut_handlers_consume_the_key_event():
     app.session = None
     assert app._toggle_note_focus_shortcut() == "break"
     app.toggle_note_focus.assert_called_once_with()
+
+
+def test_focus_body_shortcut_opens_markdown_editing_and_focuses_body():
+    app = bare_app()
+    app.session = Mock()
+    app.body_mode = "preview"
+    app.body_editor = Mock()
+    app.toggle_body_preview = Mock()
+
+    assert app._focus_body_shortcut() == "break"
+
+    app.toggle_body_preview.assert_called_once_with()
+    app.body_editor.focus_set.assert_called_once_with()
+
+
+def test_focus_search_shortcut_exits_focus_and_selects_query():
+    app = bare_app()
+    app.session = Mock()
+    app.focus_mode = True
+    app.exit_note_focus = Mock()
+    app.search_placeholder = "Buscar"
+    app.search_placeholder_visible = True
+    app.search_entry = Mock()
+
+    assert app._focus_search_shortcut() == "break"
+
+    app.exit_note_focus.assert_called_once_with()
+    app.search_entry.delete.assert_called_once_with(0, "end")
+    app.search_entry.focus_set.assert_called_once_with()
+    app.search_entry.selection_range.assert_called_once_with(0, "end")
+
+
+def test_collection_switcher_applies_only_the_collection_filter(monkeypatch):
+    app = bare_app()
+    app.session = Mock(snapshot=VaultSnapshot({
+        "schema_version": 1,
+        "collections": [{"id": "projects", "name": "Projetos"}],
+        "attachments": [], "entries": [],
+    }))
+    app.collection_filter_id = None
+    app._update_filter_button = Mock()
+    app._populate_note_list = Mock()
+    app._render_collection_list = Mock()
+    monkeypatch.setattr(ui, "ask_collection_filter", Mock(return_value=(True, "projects")))
+
+    assert app._collection_switcher_shortcut() == "break"
+
+    assert app.collection_filter_id == "projects"
+    app._update_filter_button.assert_called_once_with()
+    app._populate_note_list.assert_called_once_with()
+    app._render_collection_list.assert_called_once_with()
+
+
+def test_collection_search_dialog_filters_and_chooses_by_keyboard(monkeypatch):
+    install_path_dialog_widgets(monkeypatch)
+    monkeypatch.setattr(ui.tk, "Entry", FakeSearchEntry)
+    monkeypatch.setattr(ui, "make_button", lambda *_args, **_kwargs: FakeDialogWidget())
+    dialog = ui.CollectionSearchDialog(
+        FakePasswordParent(),
+        [("projects", "Projetos"), ("personal", "Pessoal")],
+        "personal",
+    )
+    assert dialog.result_list.items == ["Todas as coleções", "Projetos", "Pessoal"]
+    assert dialog.result_list.selection == (2,)
+    assert {"<KeyRelease>", "<Down>", "<Up>"} <= set(dialog.search_entry.bindings)
+
+    dialog.search_entry.value = "proj"
+    dialog._filter_options()
+    assert dialog.result_list.items == ["Projetos"]
+    assert dialog._choose_event(None) == "break"
+    assert dialog.result == (True, "projects")
+
+
+def test_collection_search_dialog_handles_no_results_and_escape(monkeypatch):
+    install_path_dialog_widgets(monkeypatch)
+    monkeypatch.setattr(ui.tk, "Entry", FakeSearchEntry)
+    monkeypatch.setattr(ui, "make_button", lambda *_args, **_kwargs: FakeDialogWidget())
+    dialog = ui.CollectionSearchDialog(FakePasswordParent(), [("projects", "Projetos")], None)
+    dialog.search_entry.value = "missing"
+    dialog._filter_options()
+
+    assert dialog.result_list.items == ["Nenhuma coleção encontrada"]
+    dialog.choose()
+    assert dialog.result is None and not dialog.window.destroyed
+    assert dialog._cancel_event(None) == "break"
+    assert dialog.window.destroyed
 
 
 def test_expanded_editor_layout_applies_and_removes_margins_and_background():

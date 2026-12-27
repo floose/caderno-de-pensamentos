@@ -1065,6 +1065,137 @@ def ask_choice(parent, title: str, prompt: str, options: list[tuple[str, str]], 
     return dialog.result
 
 
+class CollectionSearchDialog:
+    """Busca uma coleção por nome e devolve o filtro confirmado."""
+
+    def __init__(self, parent, collections, selected_collection):
+        self.result = None
+        self.options = [(None, "Todas as coleções"), *collections]
+        self.visible_options = []
+        self.selected_collection = selected_collection
+        self.window = tk.Toplevel(parent)
+        self.window.withdraw()
+        self.window.title("Buscar coleção")
+        self.window.configure(bg=THEME.paper)
+        self.window.resizable(False, False)
+        self.window.transient(parent)
+        self._build_content()
+        self.window.bind("<Return>", self._choose_event)
+        self.window.bind("<Escape>", self._cancel_event)
+        self.window.protocol("WM_DELETE_WINDOW", self.cancel)
+        self._center_on_parent(parent)
+        self.window.deiconify()
+        self.window.grab_set()
+        self.window.after_idle(self.search_entry.focus_set)
+
+    def _build_content(self):
+        panel = tk.Frame(
+            self.window, bg=THEME.state_panel, padx=THEME.layout.choice_dialog_padding,
+        )
+        panel.pack(fill="both", expand=True, padx=18, pady=18)
+        tk.Label(
+            panel, text="Buscar coleção", bg=THEME.state_panel,
+            fg=THEME.state_title, font=THEME.font_heading,
+        ).pack(anchor="w", pady=(0, 8))
+        tk.Label(
+            panel, text="Digite para filtrar · use ↓, ↑ e Enter para escolher",
+            bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
+        ).pack(anchor="w", pady=(0, 8))
+        self.search_entry = tk.Entry(
+            panel, bg=THEME.panel, fg=THEME.ink, insertbackground=THEME.green,
+            highlightbackground=THEME.field_border, highlightcolor=THEME.green,
+            highlightthickness=THEME.layout.highlight_thickness, relief="flat",
+            font=THEME.font_body,
+        )
+        self.search_entry.pack(fill="x", ipady=6, pady=(0, 10))
+        self.search_entry.bind("<KeyRelease>", self._filter_options)
+        self.search_entry.bind("<Down>", self._move_to_results)
+        self.search_entry.bind("<Up>", self._move_to_results)
+        self._build_results(panel)
+        self._build_actions(panel)
+        self._filter_options()
+
+    def _build_results(self, parent):
+        area = tk.Frame(parent, bg=THEME.state_panel)
+        area.pack(fill="both", expand=True)
+        self.result_list = tk.Listbox(
+            area, bg=THEME.panel, fg=THEME.ink,
+            selectbackground=THEME.selected_navigation_background,
+            selectforeground=THEME.selected_navigation_foreground,
+            font=THEME.font_body, relief="flat",
+            highlightbackground=THEME.field_border, highlightcolor=THEME.green,
+            highlightthickness=THEME.layout.highlight_thickness,
+        )
+        scrollbar = tk.Scrollbar(area, orient="vertical", command=self.result_list.yview)
+        self.result_list.configure(yscrollcommand=scrollbar.set)
+        self.result_list.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        self.result_list.bind("<Double-Button-1>", self._choose_event)
+
+    def _filter_options(self, _event=None):
+        query = self.search_entry.get().strip().casefold()
+        self.visible_options = [
+            item for item in self.options if query in item[1].casefold()
+        ]
+        self.result_list.delete(0, "end")
+        if not self.visible_options:
+            self.result_list.insert("end", "Nenhuma coleção encontrada")
+            return "break"
+        for _identifier, label in self.visible_options:
+            self.result_list.insert("end", label)
+        selected_index = next(
+            (index for index, item in enumerate(self.visible_options)
+             if item[0] == self.selected_collection),
+            0,
+        )
+        self.result_list.selection_set(selected_index)
+        self.result_list.see(selected_index)
+        return "break"
+
+    def _move_to_results(self, _event=None):
+        self.result_list.focus_set()
+        return "break"
+
+    def _build_actions(self, parent):
+        actions = tk.Frame(parent, bg=THEME.state_panel)
+        actions.pack(fill="x", pady=(12, 0))
+        make_button(actions, "Cancelar", "secondary", pady=7, command=self.cancel).pack(
+            side="right", padx=(8, 0),
+        )
+        make_button(actions, "Filtrar", "primary", pady=7, command=self.choose).pack(side="right")
+
+    def choose(self):
+        selection = self.result_list.curselection()
+        if selection and selection[0] < len(self.visible_options):
+            self.result = (True, self.visible_options[selection[0]][0])
+            self.window.destroy()
+
+    def _choose_event(self, _event=None):
+        self.choose()
+        return "break"
+
+    def _cancel_event(self, _event=None):
+        self.cancel()
+        return "break"
+
+    def cancel(self):
+        self.window.destroy()
+
+    def _center_on_parent(self, parent):
+        self.window.update_idletasks()
+        width, height = THEME.layout.choice_dialog_size
+        x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
+        y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
+        self.window.geometry(f"{width}x{height}+{x}+{y}")
+
+
+def ask_collection_filter(parent, collections, selected_collection):
+    """Retorna `(True, collection_id)` ao confirmar ou None quando cancelar."""
+    dialog = CollectionSearchDialog(parent, collections, selected_collection)
+    parent.wait_window(dialog.window)
+    return dialog.result
+
+
 class FilterDialog:
     """Seleciona coleção e hashtag em um modal estilizado do aplicativo."""
 
@@ -1469,6 +1600,9 @@ class CadernoApp:
         root.configure(bg=THEME.paper)
         self._configure_close_handlers()
         root.bind("<Command-n>", self._new_entry_shortcut)
+        root.bind("<Command-j>", self._focus_body_shortcut)
+        root.bind("<Command-f>", self._focus_search_shortcut)
+        root.bind("<Command-k>", self._collection_switcher_shortcut)
         root.bind("<Control-Command-e>", self._toggle_note_focus_shortcut)
         configure_fonts()
         shell = tk.Frame(root, bg=THEME.paper)
@@ -2276,7 +2410,7 @@ class CadernoApp:
         self.body_header = tk.Frame(self.editor_panel, bg=THEME.state_panel)
         self.body_header.pack(fill="x", pady=(0, 5))
         self.body_label = tk.Label(
-            self.body_header, text="Texto", bg=THEME.state_panel,
+            self.body_header, text="Texto  ⌘J", bg=THEME.state_panel,
             fg=THEME.ink, font=THEME.font_label,
         )
         self.body_label.pack(side="left")
@@ -2711,6 +2845,43 @@ class CadernoApp:
 
     def _new_entry_shortcut(self, _event=None):
         self.new_entry()
+        return "break"
+
+    def _focus_body_shortcut(self, _event=None):
+        """Abre a edição Markdown se necessário e move o foco para o corpo."""
+        if self.session is not None and getattr(self, "body_editor", None) is not None:
+            if self.body_mode == "preview":
+                self.toggle_body_preview()
+            self.body_editor.focus_set()
+        return "break"
+
+    def _focus_search_shortcut(self, _event=None):
+        """Abre a navegação normal e seleciona o campo de busca para digitação."""
+        if self.session is not None:
+            if self.focus_mode:
+                self.exit_note_focus()
+            if self.search_placeholder_visible:
+                self._search_focus_in()
+            self.search_entry.focus_set()
+            self.search_entry.selection_range(0, "end")
+        return "break"
+
+    def _collection_switcher_shortcut(self, _event=None):
+        """Abre o seletor pesquisável e aplica somente o filtro de coleção."""
+        if self.session is None:
+            return "break"
+        if self.focus_mode:
+            self.exit_note_focus()
+        collections = [
+            (item["id"], item["name"])
+            for item in self.session.snapshot.document["collections"]
+        ]
+        selected = ask_collection_filter(self.root, collections, self.collection_filter_id)
+        if selected is not None:
+            self.collection_filter_id = selected[1]
+            self._update_filter_button()
+            self._populate_note_list()
+            self._render_collection_list()
         return "break"
 
     def _toggle_note_focus_shortcut(self, _event=None):
@@ -3376,6 +3547,9 @@ def build_collections(parent: tk.Widget, app: CadernoApp) -> None:
     tk.Label(
         heading, text="Coleções", bg=THEME.sidebar, fg=THEME.ink, font=THEME.font_section,
     ).pack(side="left", padx=10)
+    tk.Label(
+        heading, text="⌘K", bg=THEME.sidebar, fg=THEME.muted, font=THEME.font_tiny,
+    ).pack(side="left")
     app.collection_add_button = make_button(
         heading, "+", "secondary", pady=0, command=app.add_collection, state="disabled",
     )
@@ -3514,7 +3688,7 @@ def build_summary(parent: tk.Widget, app: CadernoApp) -> None:
 def build_search(parent: tk.Widget, app: CadernoApp) -> None:
     row = tk.Frame(parent, bg=THEME.paper)
     row.pack(fill="x", pady=(0, THEME.layout.search_bottom_padding))
-    app.search_placeholder = "⌕   Buscar notas…"
+    app.search_placeholder = "⌕   Buscar notas…  ⌘F"
     app.search_placeholder_visible = True
     app.search_query = ""
     app.search_entry = tk.Entry(

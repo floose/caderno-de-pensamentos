@@ -88,7 +88,7 @@ def test_ui_text_fits_at_default_and_minimum_window_widths():
             content_width - filter_button_width - sort_button_width
             - layout.search_gap - 8 - 2 * layout.highlight_thickness
         )
-        placeholder_width = _text_width(theme.font_body, "⌕   Buscar notas…")
+        placeholder_width = _text_width(theme.font_body, "⌕   Buscar notas…  ⌘F")
         assert placeholder_width <= search_width
 
 
