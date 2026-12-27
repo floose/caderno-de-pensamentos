@@ -16,6 +16,8 @@ O aplicativo usa assinatura local ad hoc e App Sandbox. A assinatura ad hoc serv
 
 Use **⌘N** para criar uma nota e **⌘S** para salvar. No corpo, **⌘B** alterna o negrito e **⌘I** alterna o itálico em Markdown. **⌃⌘E** expande a escrita. **Escape** sai da escrita expandida. A contagem de palavras acompanha o rascunho. Clique numa miniatura de imagem anexada para abri-la em uma janela ampliada. Remover uma imagem pede confirmação. No calendário, o número vermelho ao lado do dia indica quantas notas foram criadas naquela data.
 
+Clique numa coleção da barra lateral para filtrar a lista de notas; clique novamente nela para limpar esse filtro. Os filtros de busca, hashtag, favorita e calendário continuam combináveis. Controles ativos mostram o cursor de mão; itens desativados mantêm a seta.
+
 **Exportar nota** cria um arquivo Markdown na pasta da base, com o conteúdo atual do editor. O aplicativo pede confirmação e nunca substitui um arquivo existente. O `.md` fica fora da proteção do cofre; guarde-o em uma localização apropriada.
 
 Exporte um backup para outra localização e teste a restauração em um destino novo. Guarde a senha correspondente a cada cópia. A senha é necessária para recuperar o conteúdo. Evite editar a mesma base em duas versões do aplicativo.

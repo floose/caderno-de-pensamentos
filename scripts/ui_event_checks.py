@@ -119,8 +119,11 @@ def exercise_stored_attachment(app):
 def _check_button_hover(button, *parts):
     """Simula a passagem da seta e verifica o fundo de todo o botão na janela real."""
     original = button.cget("bg")
-    assert button.cget("cursor") == "arrow"
-    assert all(not part.cget("cursor") or part.cget("cursor") == "arrow" for part in parts)
+    assert button.cget("cursor") == ui.CLICKABLE_CURSOR
+    assert all(
+        not part.cget("cursor") or part.cget("cursor") == ui.CLICKABLE_CURSOR
+        for part in parts
+    )
     button.event_generate("<Enter>", x=1, y=1)
     active = button.cget("activebackground")
     assert active != original

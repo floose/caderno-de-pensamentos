@@ -83,6 +83,70 @@ def search_app():
     return app
 
 
+def test_clicking_sidebar_collection_filters_and_reclick_clears_without_losing_draft(
+    monkeypatch,
+):
+    app = search_app()
+    document = app.session.snapshot.document
+    document["collections"].append({"id": "collection-archive", "name": "Arquivo"})
+    document["entries"][1]["collection_id"] = "collection-archive"
+    app.collection_items = Mock()
+    app.collection_items.winfo_children.return_value = []
+    app.filter_button = Mock()
+    labels = []
+
+    def label_factory(*_args, **options):
+        label = FakeEntry()
+        label.options = options
+        label.bindings = {}
+        label.pack = Mock()
+        label.bind = lambda event, callback: label.bindings.update({event: callback})
+        label.configure = Mock()
+        labels.append(label)
+        return label
+
+    monkeypatch.setattr(ui.tk, "Label", label_factory)
+    app._render_collection_list()
+
+    archive = labels[1]
+    assert archive.options["cursor"] == ui.CLICKABLE_CURSOR
+    assert archive.bindings["<Button-1>"](None) == "break"
+    assert app.collection_filter_id == "collection-archive"
+    assert app.note_entry_ids == ["entry-archive"]
+    assert app.title_entry.value == "rascunho não salvo"
+    assert app.body_editor.value == "corpo em edição"
+    assert labels[-1].options["bg"] == ui.THEME.selected_navigation_background
+
+    assert labels[-1].bindings["<Button-1>"](None) == "break"
+    assert app.collection_filter_id is None
+    assert app.note_entry_ids == ["entry-art", "entry-archive"]
+    assert app.filter_button.configure.call_args.kwargs == {"text": "Filtrar ▾"}
+
+
+def test_image_thumbnail_uses_clickable_cursor_and_opens_preview(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app._preview_attachment = Mock(return_value="break")
+    row, photo = object(), object()
+    attachment = VaultAttachment("one", "synthetic.png", "image/png", b"synthetic")
+    thumbnail = FakeEntry()
+    thumbnail.options = {}
+    thumbnail.bindings = {}
+    thumbnail.pack = Mock()
+    thumbnail.bind = lambda event, callback: thumbnail.bindings.update({event: callback})
+
+    def label_factory(_parent, **options):
+        thumbnail.options = options
+        return thumbnail
+
+    monkeypatch.setattr(ui.tk, "Label", label_factory)
+
+    ui.CadernoApp._add_thumbnail(app, row, photo, attachment)
+
+    assert thumbnail.options["cursor"] == ui.CLICKABLE_CURSOR
+    assert thumbnail.bindings["<Button-1>"](None) == "break"
+    app._preview_attachment.assert_called_once_with(attachment)
+
+
 def app_with_editor(session):
     app = ui.CadernoApp.__new__(ui.CadernoApp)
     app.root = object()

@@ -772,10 +772,10 @@ def test_search_is_enabled_only_when_a_vault_is_open():
     assert packing_order[:2] == ["summary", "welcome"]
     app.summary_area.pack.assert_called_once_with(fill="x", before=app.search_area)
     app.search_entry.configure.assert_any_call(state="disabled", fg=ui.THEME.muted)
-    app.filter_button.configure.assert_called_once_with(text="Filtrar ▾", state="disabled")
-    app.sort_button.configure.assert_called_once_with(
-        text="Ordenar: edição ↓ ▾", state="disabled",
-    )
+    app.filter_button.configure.assert_any_call(text="Filtrar ▾")
+    app.filter_button.configure.assert_called_with(state="disabled", cursor="arrow")
+    app.sort_button.configure.assert_any_call(text="Ordenar: edição ↓ ▾")
+    app.sort_button.configure.assert_called_with(state="disabled", cursor="arrow")
     app.search_area.reset_mock()
 
     session = Mock(path=Path("synthetic.cpv"), snapshot=Mock(document={"entries": [], "collections": []}))
@@ -783,8 +783,8 @@ def test_search_is_enabled_only_when_a_vault_is_open():
 
     app.summary_area.pack_forget.assert_called_once_with()
     app.search_entry.configure.assert_called_with(state="normal")
-    app.filter_button.configure.assert_called_with(state="normal")
-    app.sort_button.configure.assert_called_with(state="normal")
+    app.filter_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
+    app.sort_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
     app.search_area.pack.assert_called_once_with(fill="x", before=app.state_area)
 
 
@@ -816,10 +816,12 @@ def test_switching_vaults_clears_ephemeral_search_and_filters():
     assert app.new_entry_collection_id is None
     assert app.sort_mode == ui.DEFAULT_SORT_MODE
     assert app.search_entry.insert.call_args.args == (0, "Buscar")
-    app.filter_button.configure.assert_any_call(text="Filtrar ▾", state="disabled")
-    app.filter_button.configure.assert_called_with(state="normal")
-    app.sort_button.configure.assert_any_call(text="Ordenar: edição ↓ ▾", state="disabled")
-    app.sort_button.configure.assert_called_with(state="normal")
+    app.filter_button.configure.assert_any_call(text="Filtrar ▾")
+    app.filter_button.configure.assert_any_call(state="disabled", cursor="arrow")
+    app.filter_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
+    app.sort_button.configure.assert_any_call(text="Ordenar: edição ↓ ▾")
+    app.sort_button.configure.assert_any_call(state="disabled", cursor="arrow")
+    app.sort_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
 
 
 def test_unsaved_dialog_binds_save_discard_and_cancel_shortcuts(monkeypatch):
@@ -1775,16 +1777,17 @@ def test_locked_and_unlocked_views_choose_the_shared_button_variants():
     app.show_locked()
     locked_actions = app.render_state.call_args.args[2:]
     assert [action[2] for action in locked_actions] == ["primary", "primary"]
-    app.new_entry_button.configure.assert_called_once_with(state="disabled")
-    app.collection_add_button.configure.assert_called_once_with(state="disabled")
+    app.new_entry_button.configure.assert_called_once_with(state="disabled", cursor="arrow")
+    app.collection_add_button.configure.assert_called_once_with(state="disabled", cursor="arrow")
 
     app.render_state.reset_mock()
     session = Mock(path=Path("synthetic.cpv"), snapshot=Mock(document={"entries": [], "collections": []}))
     app.show_unlocked(session)
     app.render_state.assert_not_called()
     app.refresh_notes.assert_called_once_with()
-    assert app.new_entry_button.configure.call_args_list[-1].kwargs == {"state": "normal"}
-    assert app.collection_add_button.configure.call_args_list[-1].kwargs == {"state": "normal"}
+    expected = {"state": "normal", "cursor": ui.CLICKABLE_CURSOR}
+    assert app.new_entry_button.configure.call_args_list[-1].kwargs == expected
+    assert app.collection_add_button.configure.call_args_list[-1].kwargs == expected
 
 
 def test_sidebar_close_button_uses_the_same_secondary_variant(monkeypatch):
@@ -1849,6 +1852,21 @@ def test_sidebar_has_no_inactive_navigation_and_keeps_functional_controls(monkey
     ui.build_collections.assert_called_once_with(sidebar, app)
     ui.build_sidebar_status.assert_called_once_with(sidebar, app)
     assert ui.make_button.call_args.kwargs["command"] == app.new_entry
+
+
+def test_make_button_uses_hand_cursor_only_while_enabled(monkeypatch):
+    options_seen = []
+    button = Mock()
+    monkeypatch.setattr(
+        ui.tk, "Button", lambda _parent, **options: options_seen.append(options) or button,
+    )
+    monkeypatch.setattr(ui, "_bind_button_hover", Mock())
+
+    ui.make_button(None, "Abrir", "secondary", pady=4)
+    ui.make_button(None, "Indisponível", "secondary", pady=4, state="disabled")
+
+    assert options_seen[0]["cursor"] == ui.CLICKABLE_CURSOR
+    assert options_seen[1]["cursor"] == "arrow"
 
 
 def test_restore_missing_last_vault_warns_without_trying_to_unlock(tmp_path, monkeypatch):

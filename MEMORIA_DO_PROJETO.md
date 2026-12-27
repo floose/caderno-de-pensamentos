@@ -7,6 +7,8 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Versão ativa em `src/caderno/ui.py`, rótulos e instruções do instalador apontam para 1.2. A build 1.2 ainda não foi gerada.
 - Inclui exportação da nota aberta para Markdown na pasta do cofre, após confirmação; usa o rascunho atual, cria arquivos com permissão `0600` e preserva exportações existentes. A exportação fica fora da proteção criptográfica do cofre.
 - Implementação na branch `feature/export-note-markdown`, baseada na feature de visualização de imagens. Testes focados de UI e notas: **137 aprovados** antes do bump de versão; falta repetir após o bump e executar o roteiro visual em `testar_ui.command`.
+- Feature em validação na branch `feature/collection-click-filter-pointer`: clique nas coleções filtra a lista e o segundo clique limpa esse filtro; o estado ativo fica destacado. Cursor de mão aplicado aos botões ativos, coleções e miniaturas de imagem. **205 testes da bateria do launcher aprovados** após alinhar as expectativas de contraste e hover; validação manual pela janela real pendente. Colagem de imagem por clipboard continua adiada conforme o plano.
+- A tentativa isolada de iniciar uma janela Tk para validar o cursor nativo terminou em `SIGABRT` sem resultado; não considerar essa checagem nativa concluída. A bateria automatizada de UI terminou normalmente.
 
 ## Versão 1.1 · 2026-12-26
 

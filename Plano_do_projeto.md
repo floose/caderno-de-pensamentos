@@ -151,6 +151,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Implementar rascunhos e organização por coleção e hashtag.
 - [x] Implementar busca por título, conteúdo, coleção e hashtags; a consulta é temporária, combina todos os termos e preserva o rascunho enquanto filtra.
 - [x] Implementar filtros temporários por coleção e hashtag, combináveis com a busca.
+- [x] Filtrar notas ao clicar numa coleção da barra lateral, realçar a coleção ativa e limpar o filtro ao clicar nela de novo; manter o rascunho e os demais filtros. Mostrar o cursor de mão nos controles ativos, nas coleções e nas miniaturas que abrem imagens.
 - [x] Implementar opções de ordenação por data de edição, criação e título, em ambos os sentidos.
 - [x] Implementar favoritos persistentes no editor, protegidos por salvar/descartar/cancelar, e filtro combinável com coleção, hashtag e busca.
 - [x] Implementar modo de foco que expande a escrita na janela atual e restaura a navegação sem perder o rascunho.

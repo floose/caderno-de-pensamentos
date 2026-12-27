@@ -69,7 +69,7 @@ def test_create_and_close_vault_buttons_have_readable_normal_and_active_colors(m
         ("secondary", ui.THEME.secondary_button),
     ):
         ui.make_button(None, "test", variant, pady=8)
-        assert configured["cursor"] == "arrow"
+        assert configured["cursor"] == ui.CLICKABLE_CURSOR
         assert configured["bg"] == style.background
         assert configured["fg"] == style.foreground
         assert configured["activebackground"] == style.active_background

@@ -34,6 +34,7 @@ else:
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
 APP_VERSION = "1.2"
+CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
 WORD_PATTERN = re.compile(r"[^\W_]+(?:[-'’‑][^\W_]+)*")
@@ -1302,7 +1303,7 @@ class CalendarDialog:
         for text, color in ((f"{day} · ", button.cget("fg")), (str(count), THEME.calendar_count)):
             label = tk.Label(
                 line, text=text, fg=color, bg=background, font=size,
-                padx=0, pady=0, borderwidth=0,
+                padx=0, pady=0, borderwidth=0, cursor=CLICKABLE_CURSOR,
             )
             label.pack(side="left")
             label.bind("<Button-1>", lambda _event: button.invoke())
@@ -1659,12 +1660,12 @@ class CadernoApp:
         self.title_entry = None
         self.body_editor = None
         self.editor_metadata_ready = False
-        self.new_entry_button.configure(state="disabled")
-        self.collection_add_button.configure(state="disabled")
+        _set_button_state(self.new_entry_button, "disabled")
+        _set_button_state(self.collection_add_button, "disabled")
         for name in ("backup_button", "restore_backup_button"):
             button = getattr(self, name, None)
             if button is not None:
-                button.configure(state="disabled")
+                _set_button_state(button, "disabled")
                 button.pack_forget()
         self.search_area.pack(fill="x", before=self.state_area)
         self.summary_area.pack(fill="x", before=self.search_area)
@@ -1683,14 +1684,14 @@ class CadernoApp:
     def show_unlocked(self, session: VaultSession):
         self.status.configure(text="●  Base aberta", fg=THEME.green)
         self.status_detail.configure(text=session.path.name)
-        self.new_entry_button.configure(state="normal")
-        self.collection_add_button.configure(state="normal")
+        _set_button_state(self.new_entry_button, "normal")
+        _set_button_state(self.collection_add_button, "normal")
         for button, padding in (
             (getattr(self, "backup_button", None), (8, 0)),
             (getattr(self, "restore_backup_button", None), (6, 0)),
         ):
             if button is not None:
-                button.configure(state="normal")
+                _set_button_state(button, "normal")
                 button.pack(fill="x", padx=8, pady=padding)
         self.welcome_area.pack_forget()
         self.summary_area.pack_forget()
@@ -1700,13 +1701,13 @@ class CadernoApp:
             search_entry.configure(state="normal")
         filter_button = getattr(self, "filter_button", None)
         if filter_button is not None:
-            filter_button.configure(state="normal")
+            _set_button_state(filter_button, "normal")
         calendar_button = getattr(self, "calendar_button", None)
         if calendar_button is not None:
-            calendar_button.configure(state="normal")
+            _set_button_state(calendar_button, "normal")
         sort_button = getattr(self, "sort_button", None)
         if sort_button is not None:
-            sort_button.configure(state="normal")
+            _set_button_state(sort_button, "normal")
         self.close_button.pack(fill="x", padx=8, pady=(8, 0))
         self.update_summary(session.snapshot.document)
         self._render_collection_list()
@@ -1753,13 +1754,16 @@ class CadernoApp:
         self.sort_mode = DEFAULT_SORT_MODE
         filter_button = getattr(self, "filter_button", None)
         if filter_button is not None:
-            filter_button.configure(text="Filtrar ▾", state="disabled")
+            filter_button.configure(text="Filtrar ▾")
+            _set_button_state(filter_button, "disabled")
         sort_button = getattr(self, "sort_button", None)
         if sort_button is not None:
-            sort_button.configure(text=self._sort_button_text(), state="disabled")
+            sort_button.configure(text=self._sort_button_text())
+            _set_button_state(sort_button, "disabled")
         calendar_button = getattr(self, "calendar_button", None)
         if calendar_button is not None:
-            calendar_button.configure(text="Calendário ▾", state="disabled")
+            calendar_button.configure(text="Calendário ▾")
+            _set_button_state(calendar_button, "disabled")
         search_entry = getattr(self, "search_entry", None)
         if search_entry is None:
             return
@@ -1816,6 +1820,22 @@ class CadernoApp:
         self.collection_filter_id, self.tag_filter, self.favorites_only = selection
         self._update_filter_button()
         self._populate_note_list()
+        self._render_collection_list()
+
+    def filter_by_collection(self, collection_id: str):
+        """Alterna o filtro da coleção clicada sem recriar a nota em edição."""
+        if self.session is None or not any(
+            item["id"] == collection_id
+            for item in self.session.snapshot.document["collections"]
+        ):
+            return "break"
+        self.collection_filter_id = (
+            None if self.collection_filter_id == collection_id else collection_id
+        )
+        self._update_filter_button()
+        self._populate_note_list()
+        self._render_collection_list()
+        return "break"
 
     def choose_sort(self):
         """Escolhe a ordem da lista usando o seletor modal compartilhado."""
@@ -2015,10 +2035,34 @@ class CadernoApp:
             ).pack(fill="x")
             return
         for collection in collections:
-            tk.Label(
-                area, text=collection["name"], bg=THEME.sidebar, fg=THEME.ink,
+            collection_id = collection["id"]
+            selected = self.collection_filter_id == collection_id
+            label = tk.Label(
+                area, text=collection["name"],
+                bg=THEME.selected_navigation_background if selected else THEME.sidebar,
+                fg=THEME.selected_navigation_foreground if selected else THEME.ink,
                 anchor="w", padx=10, pady=5, font=THEME.font_label,
-            ).pack(fill="x")
+                cursor=CLICKABLE_CURSOR, takefocus=True,
+            )
+            label.pack(fill="x")
+            for event in ("<Button-1>", "<Return>", "<space>"):
+                label.bind(event, lambda _event, ident=collection_id: self.filter_by_collection(ident))
+            label.bind(
+                "<Enter>",
+                lambda event, ident=collection_id: self._collection_item_hover(event.widget, ident, True),
+            )
+            label.bind(
+                "<Leave>",
+                lambda event, ident=collection_id: self._collection_item_hover(event.widget, ident, False),
+            )
+
+    def _collection_item_hover(self, label, collection_id: str, hovered: bool):
+        """Destaca uma coleção no hover ou enquanto seu filtro está ativo."""
+        highlighted = hovered or self.collection_filter_id == collection_id
+        label.configure(
+            bg=THEME.selected_navigation_background if highlighted else THEME.sidebar,
+            fg=THEME.selected_navigation_foreground if highlighted else THEME.ink,
+        )
 
     @staticmethod
     def _parse_tags(value: str) -> list[str]:
@@ -2381,7 +2425,7 @@ class CadernoApp:
 
     def _add_thumbnail(self, row, photo, attachment):
         thumbnail = tk.Label(
-            row, image=photo, bg=THEME.state_panel, cursor="arrow", takefocus=True,
+            row, image=photo, bg=THEME.state_panel, cursor=CLICKABLE_CURSOR, takefocus=True,
             highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.state_panel, highlightcolor=THEME.green,
         )
@@ -3462,12 +3506,20 @@ def make_button(
         padx=THEME.layout.button_horizontal_padding,
         pady=pady,
         font=THEME.font_button,
-        cursor="arrow",
+        cursor=CLICKABLE_CURSOR if state != "disabled" else "arrow",
         command=command,
         state=state,
     )
     _bind_button_hover(button, style.background, enabled_style.active_background)
     return button
+
+
+def _set_button_state(button: tk.Button, state: str) -> None:
+    """Mantém cursor e estado visual sincronizados ao habilitar um botão."""
+    button.configure(
+        state=state,
+        cursor=CLICKABLE_CURSOR if state == "normal" else "arrow",
+    )
 
 
 def _bind_button_hover(button, background, hover):
