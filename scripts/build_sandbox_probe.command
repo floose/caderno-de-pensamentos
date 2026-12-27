@@ -19,7 +19,8 @@ export PYTHONDONTWRITEBYTECODE=1
 
 "$PYTHON_BIN" "$PROJECT_ROOT/scripts/build_manifest.py" --output "$BUILD_ROOT/build-manifest.json"
 "$PYTHON_BIN" -m PyInstaller \
-    --noconfirm --clean --onedir --windowed --name CadernoSandboxProbe \
+    --noconfirm --clean --onedir --console --debug=bootloader \
+    --name CadernoSandboxProbe \
     --osx-bundle-identifier org.caderno.sandbox-probe \
     --paths "$PROJECT_ROOT/src" \
     --icon "$APP_ICON" --add-data "$APP_ICON:caderno/assets" \

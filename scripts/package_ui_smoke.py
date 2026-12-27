@@ -18,7 +18,9 @@ def _run_ui_flow(profile: Path) -> None:
     vault_path = profile / "synthetic-ui.cpv"
     ui.ask_path = _path_dialog_choice(profile)
     ui.ask_password = lambda *_args: "synthetic-package-ui-password"
+    _mark_smoke_progress("criando janela Tk")
     root = tk.Tk()
+    _mark_smoke_progress("janela Tk criada")
     root.withdraw()
     app = ui.CadernoApp(root)
     root.deiconify()

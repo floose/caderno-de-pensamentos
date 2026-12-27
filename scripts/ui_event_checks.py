@@ -78,9 +78,9 @@ def check_attachment_preview(app, route):
 
 
 def exercise_stored_attachment(app):
-    """Testa o anexo reaberto sem origem, cancelamento e descarte da remoção."""
+    """Testa anexos reabertos, cancelamento da remoção e descarte do rascunho."""
     saved = tuple(app.editor_attachments)
-    assert len(saved) == 1
+    _assert_packaged_attachment_names(saved)
     for route in ("window", "button"):
         check_attachment_preview(app, route)
     row = app.attachment_list.winfo_children()[0]
@@ -114,6 +114,12 @@ def exercise_stored_attachment(app):
     finally:
         ui.ask_unsaved_changes = original
         app.discard_editor_changes()
+
+
+def _assert_packaged_attachment_names(attachments):
+    """Confirma os anexos sintéticos adicionados pelo smoke test empacotado."""
+    names = tuple(item.name for item in attachments)
+    assert names == ("synthetic-image.png", "imagem-colada.png")
 
 
 def _check_button_hover(button, *parts):

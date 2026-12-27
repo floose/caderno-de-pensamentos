@@ -1,5 +1,7 @@
 """Exercita a GUI/CPV1 empacotados em um container de teste do App Sandbox."""
 
+print("BOOT: carregando sandbox_probe", flush=True)
+
 import ctypes
 import errno
 import os
@@ -9,6 +11,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from package_ui_smoke import _run_ui_flow
+
+print("BOOT: imports concluídos", flush=True)
 
 BUNDLE_ID = "org.caderno.sandbox-probe"
 
@@ -21,6 +25,13 @@ def container_home():
     if not home.is_dir():
         raise RuntimeError("Container de teste ausente")
     return home
+
+
+def _mark_probe_progress(home, label):
+    """Registra em arquivo sintético a última fase do probe no container."""
+    progress = home / "sandbox-probe-progress.txt"
+    with progress.open("a", encoding="utf-8") as progress_file:
+        progress_file.write(f"{label}\n")
 
 
 def verify_write_denied(target):
@@ -95,13 +106,23 @@ def main():
     """Roda apenas com alvo sintético fornecido pelo executor externo."""
     if len(sys.argv) != 2 or Path(sys.argv[1]).name != "sandbox-synthetic-target.txt":
         raise SystemExit("Informe o alvo sintético da prova")
+    print("PROBE: processo Python iniciado", flush=True)
     home = container_home()
+    _mark_probe_progress(home, "container verificado")
     print("PASS: home do container exclusivo", flush=True)
+    _mark_probe_progress(home, "verificando negacao de escrita")
     verify_write_denied(Path(sys.argv[1]))
+    _mark_probe_progress(home, "negacao de escrita verificada")
+    print("PASS: negacao de escrita externa", flush=True)
     with TemporaryDirectory(prefix="caderno-probe-", dir=home) as directory:
         profile = Path(directory)
+        _mark_probe_progress(home, "verificando negacoes externas")
         verify_external_denials(Path(sys.argv[1]), profile)
+        _mark_probe_progress(home, "negacoes externas verificadas")
+        print("PASS: alteracoes externas negadas", flush=True)
         os.environ["CADERNO_PACKAGE_UI_SMOKE_RESULT"] = str(profile / "result.txt")
+        _mark_probe_progress(home, "iniciando fluxo Tk")
+        print("PROBE: iniciando fluxo Tk sintético", flush=True)
         try:
             _run_ui_flow(profile)
         finally:
