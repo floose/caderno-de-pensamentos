@@ -5,6 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from caderno import ui
+from caderno.markdown_export import export_markdown_note
 from caderno.vault import (
     CapacityExceededError, DurabilityUncertainError, VaultAttachment, VaultSnapshot, create_vault, open_vault,
 )
@@ -966,6 +967,67 @@ def test_ui_export_backup_saves_pending_note_before_copy(tmp_path, monkeypatch):
         "revisão sintética"
     )
     reader.close()
+    session.close()
+
+
+def test_markdown_export_uses_safe_unique_names_and_private_permissions(tmp_path):
+    existing = tmp_path / "Ideias - café.md"
+    existing.write_text("arquivo anterior", encoding="utf-8")
+
+    destination = export_markdown_note(tmp_path, "Ideias / café", "**Texto**\n")
+
+    assert destination.name == "Ideias - café (1).md"
+    assert destination.read_text(encoding="utf-8") == "# Ideias / café\n\n**Texto**\n"
+    assert existing.read_text(encoding="utf-8") == "arquivo anterior"
+    assert destination.stat().st_mode & 0o777 == 0o600
+
+
+def test_export_note_confirms_and_exports_current_unsaved_editor(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-current.cpv"
+    session, _image = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.title_entry.value = "Título atualizado / de teste"
+    app.body_editor.value = "Rascunho **ainda não salvo**"
+    confirmation = Mock(return_value=True)
+    alert = Mock()
+    monkeypatch.setattr(ui, "ask_confirmation", confirmation)
+    monkeypatch.setattr(ui, "show_alert", alert)
+
+    assert app.export_note_markdown()
+
+    confirmation.assert_called_once_with(
+        app.root, "Exportar nota",
+        "Tem certeza de que deseja exportar a nota para fora do cofre?",
+        "Exportar", cancel_by_default=True,
+    )
+    exported = tmp_path / "Título atualizado - de teste.md"
+    assert exported.read_text(encoding="utf-8") == (
+        "# Título atualizado / de teste\n\nRascunho **ainda não salvo**\n"
+    )
+    assert app.session is session
+    assert app._has_pending_changes()
+    alert.assert_called_once()
+    session.close()
+
+
+def test_export_note_cancellation_and_empty_title_do_not_write(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-current.cpv"
+    session, _image = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    app.title_entry.value = "Título de teste"
+    confirmation = Mock(return_value=False)
+    alert = Mock()
+    monkeypatch.setattr(ui, "ask_confirmation", confirmation)
+    monkeypatch.setattr(ui, "show_alert", alert)
+
+    assert not app.export_note_markdown()
+    assert list(tmp_path.glob("*.md")) == []
+
+    app.title_entry.value = "  "
+    assert not app.export_note_markdown()
+    confirmation.assert_called_once()
+    alert.assert_called_once()
+    assert list(tmp_path.glob("*.md")) == []
     session.close()
 
 

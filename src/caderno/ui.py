@@ -14,6 +14,7 @@ if __package__:
     from .preferences import load_last_vault, save_last_vault
     from .sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from .markdown_preview import render_markdown
+    from .markdown_export import export_markdown_note as write_markdown_note
     from .image_attachments import load_image_attachment, preview_for_bytes, thumbnail_for_bytes
     from .vault import (
         CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
@@ -23,6 +24,7 @@ else:
     from preferences import load_last_vault, save_last_vault
     from sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from markdown_preview import render_markdown
+    from markdown_export import export_markdown_note as write_markdown_note
     from image_attachments import load_image_attachment, preview_for_bytes, thumbnail_for_bytes
     from vault import (
         CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
@@ -31,7 +33,7 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.1"
+APP_VERSION = "1.2"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
 WORD_PATTERN = re.compile(r"[^\W_]+(?:[-'’‑][^\W_]+)*")
@@ -504,9 +506,13 @@ class ConfirmationDialog:
         self.window.destroy()
 
 
-def ask_confirmation(parent, title: str, message: str, confirm_label: str) -> bool:
+def ask_confirmation(
+    parent, title: str, message: str, confirm_label: str, *, cancel_by_default=False,
+) -> bool:
     """Exibe confirmação modal e retorna True somente após confirmação explícita."""
-    dialog = ConfirmationDialog(parent, title, message, confirm_label)
+    dialog = ConfirmationDialog(
+        parent, title, message, confirm_label, cancel_by_default=cancel_by_default,
+    )
     parent.wait_window(dialog.window)
     return dialog.result
 
@@ -2118,6 +2124,11 @@ class CadernoApp:
             command=self.toggle_favorite,
         )
         self.favorite_button.pack(side="right")
+        self.export_note_button = make_button(
+            header, "Exportar nota", "secondary", pady=4,
+            command=self.export_note_markdown,
+        )
+        self.export_note_button.pack(side="right", padx=(0, 8))
         self.title_dates = None
         if entry is not None:
             self.title_dates = tk.Label(
@@ -2141,6 +2152,34 @@ class CadernoApp:
         """Alterna o estado favorito apenas no rascunho até salvar a nota."""
         self.favorite_choice = not self.favorite_choice
         self.favorite_button.configure(text=self._favorite_button_text())
+
+    def export_note_markdown(self):
+        """Exporta o conteúdo atual do editor depois de confirmar a saída do cofre."""
+        if self.session is None:
+            return False
+        title, body = self._editor_values()
+        title = title.strip()
+        if not title:
+            show_alert(self.root, "Título necessário", "Dê um título à nota antes de exportar.")
+            self._focus_editor_field(self.title_entry)
+            return False
+        confirmed = ask_confirmation(
+            self.root, "Exportar nota",
+            "Tem certeza de que deseja exportar a nota para fora do cofre?",
+            "Exportar", cancel_by_default=True,
+        )
+        if not confirmed:
+            return False
+        try:
+            destination = write_markdown_note(self.session.path.parent, title, body)
+        except OSError:
+            show_alert(
+                self.root, "Não foi possível exportar a nota",
+                "Nenhum arquivo existente foi alterado. Verifique a pasta do cofre e tente novamente.",
+            )
+            return False
+        show_alert(self.root, "Nota exportada", f"Arquivo criado ao lado da base: {destination.name}")
+        return True
 
     def _render_metadata_fields(self):
         options = self.collection_options
@@ -2221,7 +2260,7 @@ class CadernoApp:
         self.preview_scrollbar = None
         for widget in (
             self.title_entry, self.tags_entry, self.collection_selector,
-            self.favorite_button, self.body_editor,
+            self.favorite_button, self.export_note_button, self.body_editor,
         ):
             widget.bind("<Command-s>", self._save_shortcut)
             widget.bind("<Escape>", self._editor_escape_shortcut)

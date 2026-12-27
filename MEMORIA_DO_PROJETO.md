@@ -1,13 +1,20 @@
 # Memória do projeto — Caderno de Pensamentos
 
-Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-26.
+Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-27.
+
+## Versão 1.2 · 2026-12-27
+
+- Versão ativa em `src/caderno/ui.py`, rótulos e instruções do instalador apontam para 1.2. A build 1.2 ainda não foi gerada.
+- Inclui exportação da nota aberta para Markdown na pasta do cofre, após confirmação; usa o rascunho atual, cria arquivos com permissão `0600` e preserva exportações existentes. A exportação fica fora da proteção criptográfica do cofre.
+- Implementação na branch `feature/export-note-markdown`, baseada na feature de visualização de imagens. Testes focados de UI e notas: **137 aprovados** antes do bump de versão; falta repetir após o bump e executar o roteiro visual em `testar_ui.command`.
 
 ## Versão 1.1 · 2026-12-26
 
 - Build local em `build/v1.1/`: `Caderno-1.1-arm64.zip` e `dist/Caderno.app`. A pasta `build/` é ignorada pelo Git. Manifesto da fonte: `build/v1.1/build-manifest.json`; identidade verificada `35cf0b5d0d487b7dee19bc45355946a6d121a122f9ae84535cac2cd6be151625`.
 - Versão 1.1 no `Info.plist`; assinatura local ad hoc verificada. ZIP testado e íntegro. SHA-256: `65ae953f4990767791ed73e8cfc125c89f75f3c13aed93b271c737fa61435527`.
 - Testes focados de anexos, notas e layout: **59 aprovados**. Roundtrip CPV1, troca de senha e backup/restauração passaram no runtime empacotado. Mediana de Argon2id no runtime: 2,18 s (3 amostras).
-- O ensaio separado do App Sandbox falhou com `SIGABRT` ao executar a gravação no alvo sintético externo; não considerar essa prova aprovada. O aceite gráfico manual da visualização de imagens no pacote ainda está pendente. As alterações da feature e versão permanecem locais, sem commit.
+- O ensaio separado do App Sandbox falhou com `SIGABRT` ao executar a gravação no alvo sintético externo; não considerar essa prova aprovada. O aceite gráfico manual da visualização de imagens no pacote ainda está pendente. A visualização de anexos está no commit `8b924b2`, branch `feature/image-attachment-preview`.
+- A exportação de notas para Markdown foi iniciada na branch `feature/export-note-markdown`, baseada na branch de visualização de imagens. O estado e as validações atuais estão na seção V1.2 acima.
 
 ## Versão 1.0 · 2026-12-26
 

@@ -1495,7 +1495,7 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
     }
     for field in (
         app.title_entry, app.tags_entry, app.collection_selector,
-        app.favorite_button, app.body_editor,
+        app.favorite_button, app.export_note_button, app.body_editor,
     ):
         expected_bindings = {"<Command-s>", "<Escape>"}
         if field is app.body_editor:
@@ -1505,8 +1505,8 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
         assert set(field.bindings) == expected_bindings
         field.bindings["<Command-s>"](None)
         field.bindings["<Escape>"](None)
-    assert app.save_entry.call_count == 5
-    assert app._confirm_pending_changes.call_count == 5
+    assert app.save_entry.call_count == 6
+    assert app._confirm_pending_changes.call_count == 6
 
 
 def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
