@@ -2,13 +2,22 @@
 
 Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-27.
 
+## Régua de validação para próximas sessões
+
+- Desenvolver com o menor conjunto de testes que cobre a mudança e suas regressões prováveis. Não repetir a bateria inteira a cada ajuste local.
+- Rodar a suíte completa antes de integrar uma feature ou preparar uma versão, e quando uma mudança atravessar módulos ou afetar persistência, segurança ou contratos compartilhados.
+- Manter testes automatizados onde protegem comportamento, dados e bugs reais; remover ou consolidar duplicações apenas quando a cobertura distinta continuar clara.
+- Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
+- Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
+
 ## Versão 1.2 · 2026-12-27
 
 - Versão ativa em `src/caderno/ui.py`, rótulos e instruções do instalador apontam para 1.2. A build 1.2 ainda não foi gerada.
 - Inclui exportação da nota aberta para Markdown na pasta do cofre, após confirmação; usa o rascunho atual, cria arquivos com permissão `0600` e preserva exportações existentes. A exportação fica fora da proteção criptográfica do cofre.
 - Implementação na branch `feature/export-note-markdown`, baseada na feature de visualização de imagens. Testes focados de UI e notas: **137 aprovados** antes do bump de versão; falta repetir após o bump e executar o roteiro visual em `testar_ui.command`.
-- Feature em validação na branch `feature/collection-click-filter-pointer`: clique nas coleções filtra a lista e o segundo clique limpa esse filtro; o estado ativo fica destacado. Cursor de mão aplicado aos botões ativos, coleções e miniaturas de imagem. **205 testes da bateria do launcher aprovados** após alinhar as expectativas de contraste e hover; validação manual pela janela real pendente. Colagem de imagem por clipboard continua adiada conforme o plano.
+- A feature de filtro por clique nas coleções e cursores está no commit `324eab5` (`feature/collection-click-filter-pointer`). **205 testes da bateria do launcher aprovados**; o usuário fará a validação manual pela janela real.
 - A tentativa isolada de iniciar uma janela Tk para validar o cursor nativo terminou em `SIGABRT` sem resultado; não considerar essa checagem nativa concluída. A bateria automatizada de UI terminou normalmente.
+- Na branch de trabalho `feature/paste-clipboard-images`, a colagem usa `NSPasteboard` sob demanda (PNG/TIFF), sem AppleScript nem arquivos temporários; ⌘V/Ctrl+V anexa no editor e no modo expandido, preservando a colagem de texto. O botão **Colar imagem** usa os limites de 8 MiB/12 MP e grava apenas no rascunho até Salvar. **214 testes da bateria focada de UI passaram**. O build-only arm64 e probes empacotados do cofre passaram; aceite da janela principal e teste manual com PNG/TIFF real permanecem pendentes. Não houve leitura do clipboard pessoal durante a validação.
 
 ## Versão 1.1 · 2026-12-26
 
