@@ -26,8 +26,8 @@ if [ ! -x "$PYTHON_BIN" ]; then
     fail 'Não encontrei o ambiente Python em .venv. Instale requirements.txt antes de empacotar.'
 fi
 
-if ! "$PYTHON_BIN" -c 'import PyInstaller, cffi, markdown, nacl, PIL, tkinter' >/dev/null 2>&1; then
-    fail 'Faltam PyInstaller, cffi, Markdown, PyNaCl, Pillow ou Tkinter no ambiente .venv.'
+if ! "$PYTHON_BIN" -c 'import AppKit, Foundation, PyInstaller, cffi, markdown, nacl, PIL, tkinter' >/dev/null 2>&1; then
+    fail 'Faltam AppKit, PyInstaller, cffi, Markdown, PyNaCl, Pillow ou Tkinter no ambiente .venv.'
 fi
 
 mkdir -p "$BUILD_ROOT/pyinstaller-config"
@@ -45,6 +45,7 @@ export PYTHONDONTWRITEBYTECODE=1
     --exclude-module matplotlib --exclude-module numpy \
     --add-data "$BUILD_ROOT/build-manifest.json:." \
     --collect-all nacl --collect-all cffi \
+    --collect-all AppKit --collect-all Foundation --collect-all CoreFoundation --collect-all objc \
     --distpath "$BUILD_ROOT/dist" \
     --workpath "$BUILD_ROOT/work-app" \
     --specpath "$BUILD_ROOT/spec-app" \

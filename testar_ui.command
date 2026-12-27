@@ -31,9 +31,9 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.2}"
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.3}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.2 scripts/build_macos_app.command --build-only.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.3 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
@@ -90,7 +90,8 @@ printf 'Executando os testes automatizados da UI...\n'
 "$PYTHON_BIN" -m pytest -q \
     tests/test_ui.py tests/test_ui_notes.py tests/test_ui_session_cleanup.py tests/test_preferences.py \
     tests/test_ui_contrast.py tests/test_ui_layout.py tests/test_markdown_preview.py \
-    tests/test_image_attachments.py tests/test_ui_calendar.py tests/test_ui_write_audit.py tests/test_sandbox_paths.py
+    tests/test_image_attachments.py tests/test_clipboard_images.py tests/test_ui_calendar.py \
+    tests/test_ui_write_audit.py tests/test_sandbox_paths.py
 TEST_STATUS=$?
 if [ "$TEST_STATUS" -ne 0 ]; then
     printf 'Os testes da UI falharam; o aplicativo não será iniciado.\n'
@@ -121,7 +122,7 @@ fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
 printf 'Passe o mouse sobre Criar base e Escolher base. Os controles ativos devem mostrar a mão do macOS e realçar suavemente; os desativados ficam com a seta. Novo texto deve ficar neutro até abrir a base. Confira a mão sobre a contagem vermelha clicável do calendário. No corpo da nota, confira o cursor de texto em I.\n'
-printf 'Entrada: confira Versão 1.2 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções.\n'
+printf 'Entrada: confira Versão 1.3 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções.\n'
 printf 'Coleções: com notas em ao menos duas coleções, clique em cada nome e confira que a lista mostra somente aquela coleção, que a ativa fica realçada e que o contador de filtros acompanha. Clique de novo nela para limpar só esse filtro. Combine com busca, hashtags, favoritas e calendário. O rascunho aberto deve continuar intacto. A mão do macOS deve aparecer sobre coleções e botões ativos; confira também na miniatura que abre a imagem.\n'
 printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o dia e a contagem na mesma linha (ex.: 15 · 2). Clique no 2 vermelho para filtrar.\n'
 printf 'Confira o novo ícone de perfil de rosto no canto superior esquerdo: o fundo transparente deve deixar a cor da barra lateral aparecer, sem retângulo branco. A barra lateral deve mostrar Novo texto, Coleções e os controles da base, sem Recentes, Favoritos ou Configurações. Os favoritos continuam disponíveis no editor e no filtro; a ordenação por data continua em Ordenar. No .app reconstruído, confira também o ícone do Dock.\n'
@@ -144,7 +145,8 @@ printf 'Abra Ordenar e experimente última edição, data de criação e título
 printf 'No editor, alterne ☆ Favoritar/★ Favorita, salve e feche/reabra a base: o estado deve persistir. Em Filtrar, marque Somente favoritas e confirme que notas não favoritas somem; desmarque para voltar à lista completa.\n'
 printf 'Exportar nota: edite uma nota sem salvar e clique Exportar nota ao lado de Favoritar. Cancele a confirmação e confira que nenhum arquivo foi criado; confirme e confira o Markdown com o rascunho atual na mesma pasta da base. Repita com um título contendo barras e com um nome já exportado: o nome deve ser sanitizado e uma exportação anterior nunca deve ser substituída.\n'
 printf 'Markdown: em uma nota sintética, escreva título, negrito, lista, bloco de código e as equações inline $x^2$ e de bloco $$\\sum_{i=0}^{n}i^2$$. Clique Visualizar: a formatação deve aparecer e as equações devem permanecer como texto com os delimitadores; HTML script deve ficar invisível, imagens mostram só o texto alternativo e links não abrem navegador. Nenhuma expressão deve virar imagem ou ser calculada, inclusive fórmulas complexas e fórmulas dentro de código. Clique Editar e confira a fonte intacta; salve, feche e reabra para confirmar que o Markdown original foi preservado. Teste Visualizar durante Expandir escrita e Escape para voltar.\n'
-printf 'Anexos: selecione uma imagem PNG, JPEG, GIF ou WebP sintética pelo botão Adicionar imagem…; a lista deve mostrar miniatura e nome. Tente cancelar a seleção, anexar texto renomeado como .png, arquivo acima de 8 MiB e imagem com dimensões excessivas: cancelamento não altera nada e arquivos inválidos devem ser recusados sem travar. Teste remover e escolher Descartar/Cancelar no diálogo de alterações pendentes.\n'
+printf 'Anexos: selecione uma imagem PNG, JPEG, GIF ou WebP sintética pelo botão Adicionar imagem…; a lista deve mostrar miniatura, nome, Renomear e Remover. Renomeie pixel.png para campo.png: a extensão deve permanecer e a miniatura continuar abrindo. Tente informar campo.jpg para conteúdo PNG: deve recusar sem alterar o rascunho. Salve, feche e reabra para conferir o nome persistido. Tente cancelar a seleção, anexar texto renomeado como .png, arquivo acima de 8 MiB e imagem com dimensões excessivas: cancelamento não altera nada e arquivos inválidos devem ser recusados sem travar. Teste remover e escolher Descartar/Cancelar no diálogo de alterações pendentes.\n'
+printf 'Clipboard: copie uma imagem PNG/TIFF sintética, clique Colar imagem e confira a miniatura. Repita com ⌘V e Ctrl+V no texto, antes e durante Expandir escrita. A imagem deve aparecer como rascunho e só entrar no cofre após Salvar. Com texto copiado, ⌘V deve continuar colando texto normalmente. Sem imagem, o botão deve informar que não há imagem; dados inválidos ou acima de 8 MiB devem ser recusados sem alterar a nota.\n'
 printf 'Clique na miniatura antes e depois de salvar e reabrir a base. A imagem deve caber na tela, com a proporção original. Feche com Esc, Fechar ou o botão vermelho. O texto deve permanecer intacto.\n'
 printf 'Clique em Remover e teste Cancelar, Esc e o botão vermelho. A imagem deve continuar na nota. Confirme Remover e descarte a edição para recuperá-la. Confirme de novo, salve e reabra a base para conferir a remoção.\n'
 printf 'Calendário: abra Calendário, confira o mês da nota ativa e use Mês anterior/Próximo mês; a mudança de mês não deve alterar a lista ou o rascunho. Dias com notas mostram a contagem. Escolha um dia e confirme que só a lista filtra por data de criação local; o editor continua com o rascunho intacto. Combine o filtro com busca, coleção, hashtag e favoritas; Limpar data remove somente o filtro de data. Escape cancela sem alterar o filtro.\n'

@@ -228,7 +228,8 @@ class FakePasswordWindow(FakeDialogWidget):
 
 
 class FakePasswordEntry(FakeDialogWidget):
-    pass
+    def insert(self, _index, value):
+        self.inserted_value = value
 
 
 class FakePathEntry(FakeDialogWidget):
@@ -413,6 +414,12 @@ def test_text_input_dialog_uses_theme_and_supports_submit_or_cancel(monkeypatch)
     cancelled = ui.TextInputDialog(FakePasswordParent(), "Nova coleção", "Nome da coleção:")
     cancelled.window.bindings["<Escape>"](None)
     assert cancelled.result is None and cancelled.window.destroyed
+
+    renamed = ui.TextInputDialog(
+        FakePasswordParent(), "Renomear imagem", "Novo nome:", "Renomear", "foto.png",
+    )
+    assert renamed.text_entry.inserted_value == "foto.png"
+    assert buttons[-1][0][1:3] == ("Renomear", "primary")
 
 
 def test_text_input_dialog_cancel_button_and_window_close_return_no_value(monkeypatch):
@@ -1503,6 +1510,7 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
         if field is app.body_editor:
             expected_bindings.update((
                 "<KP_Enter>", "<<Modified>>", "<Destroy>", "<Command-b>", "<Command-i>",
+                "<Command-v>", "<Control-v>",
             ))
         assert set(field.bindings) == expected_bindings
         field.bindings["<Command-s>"](None)
@@ -1538,7 +1546,11 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
 
     app._confirm_pending_changes = Mock()
     app.body_editor.bind("<Escape>", app._editor_escape_shortcut)
+    app.body_editor.bind("<Command-v>", app._paste_clipboard_image)
+    app.body_editor.bind("<Control-v>", app._paste_clipboard_image)
     escape = app.body_editor.bindings["<Escape>"]
+    paste = app.body_editor.bindings["<Command-v>"]
+    control_paste = app.body_editor.bindings["<Control-v>"]
     app.enter_note_focus()
 
     assert app.focus_mode
@@ -1555,6 +1567,8 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert app.favorite_choice
     assert app.focus_button.configure_options["text"] == "Voltar ao caderno  ⌃⌘E"
     assert app.body_editor.bindings["<Escape>"] is escape
+    assert app.body_editor.bindings["<Command-v>"] is paste
+    assert app.body_editor.bindings["<Control-v>"] is control_paste
     assert escape(None) == "break"
     app._confirm_pending_changes.assert_not_called()
 
@@ -1567,6 +1581,8 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert app.sidebar.saved_pack_options["before"] is app.main_panel
     assert app.topbar.saved_pack_options["before"] is app.content_panel
     assert app.metadata_panel.saved_pack_options["before"] is app.body_header
+    assert app.body_editor.bindings["<Command-v>"] is paste
+    assert app.body_editor.bindings["<Control-v>"] is control_paste
     assert app.title_entry.value == "Título de rascunho"
     assert app.body_editor.value == "Corpo longo de rascunho"
     assert app.collection_choice.get() == "Projetos"

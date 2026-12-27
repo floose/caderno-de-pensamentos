@@ -10,14 +10,15 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
-## Versão 1.2 · 2026-12-27
+## Versão 1.3 · 2026-12-27
 
-- Versão ativa em `src/caderno/ui.py`, rótulos e instruções do instalador apontam para 1.2. A build 1.2 ainda não foi gerada.
+- Versão ativa em `src/caderno/ui.py`, rótulos e instruções do instalador apontam para 1.3. A build 1.3 está sendo preparada em `build/v1.3/`.
 - Inclui exportação da nota aberta para Markdown na pasta do cofre, após confirmação; usa o rascunho atual, cria arquivos com permissão `0600` e preserva exportações existentes. A exportação fica fora da proteção criptográfica do cofre.
-- Implementação na branch `feature/export-note-markdown`, baseada na feature de visualização de imagens. Testes focados de UI e notas: **137 aprovados** antes do bump de versão; falta repetir após o bump e executar o roteiro visual em `testar_ui.command`.
+- A suíte completa passou **358 testes em 414,24 s**, sem falhas, em 2026-12-27, já com a versão 1.3 e as features de clipboard e renomeio. Build arm64 e ZIP instalável estão sendo preparados; o aceite pela janela real permanece pendente.
 - A feature de filtro por clique nas coleções e cursores está no commit `324eab5` (`feature/collection-click-filter-pointer`). **205 testes da bateria do launcher aprovados**; o usuário fará a validação manual pela janela real.
 - A tentativa isolada de iniciar uma janela Tk para validar o cursor nativo terminou em `SIGABRT` sem resultado; não considerar essa checagem nativa concluída. A bateria automatizada de UI terminou normalmente.
 - Na branch de trabalho `feature/paste-clipboard-images`, a colagem usa `NSPasteboard` sob demanda (PNG/TIFF), sem AppleScript nem arquivos temporários; ⌘V/Ctrl+V anexa no editor e no modo expandido, preservando a colagem de texto. O botão **Colar imagem** usa os limites de 8 MiB/12 MP e grava apenas no rascunho até Salvar. **214 testes da bateria focada de UI passaram**. O build-only arm64 e probes empacotados do cofre passaram; aceite da janela principal e teste manual com PNG/TIFF real permanecem pendentes. Não houve leitura do clipboard pessoal durante a validação.
+- Renomear imagens no editor atualiza somente o rascunho; a extensão é mantida conforme o MIME detectado, e extensão incompatível, caminho e nome inválido são recusados. O cofre já guarda `filename` e `media_type` no descritor do anexo e os bytes no registro binário associado pelo mesmo ID. Ao salvar, o snapshot substitui o descritor e a metadata binária em conjunto; o ID, MIME e bytes permanecem iguais. Não exige migração do schema. Os testes focados de renomeio, persistência/reabertura e diálogo passaram; aceite manual da janela real pendente.
 
 ## Versão 1.1 · 2026-12-26
 
@@ -25,7 +26,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Versão 1.1 no `Info.plist`; assinatura local ad hoc verificada. ZIP testado e íntegro. SHA-256: `65ae953f4990767791ed73e8cfc125c89f75f3c13aed93b271c737fa61435527`.
 - Testes focados de anexos, notas e layout: **59 aprovados**. Roundtrip CPV1, troca de senha e backup/restauração passaram no runtime empacotado. Mediana de Argon2id no runtime: 2,18 s (3 amostras).
 - O ensaio separado do App Sandbox falhou com `SIGABRT` ao executar a gravação no alvo sintético externo; não considerar essa prova aprovada. O aceite gráfico manual da visualização de imagens no pacote ainda está pendente. A visualização de anexos está no commit `8b924b2`, branch `feature/image-attachment-preview`.
-- A exportação de notas para Markdown foi iniciada na branch `feature/export-note-markdown`, baseada na branch de visualização de imagens. O estado e as validações atuais estão na seção V1.2 acima.
+- A exportação de notas para Markdown foi iniciada na branch `feature/export-note-markdown`, baseada na branch de visualização de imagens. O estado atual e as validações ficam na seção V1.3 acima.
 
 ## Versão 1.0 · 2026-12-26
 

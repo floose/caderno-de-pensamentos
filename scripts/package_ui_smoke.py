@@ -1,5 +1,6 @@
 """Exercita o fluxo da UI Tk real no runtime PyInstaller."""
 
+from io import BytesIO
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -171,11 +172,22 @@ def _exercise_image_attachments(app, profile: Path) -> None:
     assert attachment.name == "synthetic-image.png"
     assert attachment.media_type == "image/png"
     image_path.unlink()
+    pasted_data = BytesIO()
+    Image.new("RGB", (320, 160), "#aa7755").save(pasted_data, format="PNG")
+    original_reader = ui.read_clipboard_image_data
+    ui.read_clipboard_image_data = lambda: pasted_data.getvalue()
+    try:
+        assert app._paste_clipboard_image() == "break"
+    finally:
+        ui.read_clipboard_image_data = original_reader
+    pasted = app.editor_attachments[-1]
+    assert pasted.name == "imagem-colada.png" and pasted.media_type == "image/png"
     check_attachment_preview(app, "escape")
     assert app.save_entry()
     entry = app.session.snapshot.document["entries"][0]
-    assert entry["attachments"] == [attachment.id]
+    assert entry["attachments"] == [attachment.id, pasted.id]
     assert app.session.snapshot.attachments[0].data.startswith(b"\x89PNG\r\n\x1a\n")
+    assert app.session.snapshot.attachments[1].data.startswith(b"\x89PNG\r\n\x1a\n")
 
 
 def _exercise_calendar(app) -> None:

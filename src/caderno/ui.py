@@ -15,7 +15,11 @@ if __package__:
     from .sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from .markdown_preview import render_markdown
     from .markdown_export import export_markdown_note as write_markdown_note
-    from .image_attachments import load_image_attachment, preview_for_bytes, thumbnail_for_bytes
+    from .clipboard_images import read_clipboard_image_data
+    from .image_attachments import (
+        load_clipboard_image, load_image_attachment, preview_for_bytes, rename_image_attachment,
+        thumbnail_for_bytes,
+    )
     from .vault import (
         CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
@@ -25,7 +29,11 @@ else:
     from sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from markdown_preview import render_markdown
     from markdown_export import export_markdown_note as write_markdown_note
-    from image_attachments import load_image_attachment, preview_for_bytes, thumbnail_for_bytes
+    from clipboard_images import read_clipboard_image_data
+    from image_attachments import (
+        load_clipboard_image, load_image_attachment, preview_for_bytes, rename_image_attachment,
+        thumbnail_for_bytes,
+    )
     from vault import (
         CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
@@ -33,7 +41,7 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.2"
+APP_VERSION = "1.3"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
@@ -521,7 +529,8 @@ def ask_confirmation(
 class TextInputDialog:
     """Pede um texto em modal próprio e devolve None quando cancelado."""
 
-    def __init__(self, parent, title: str, prompt: str):
+    def __init__(self, parent, title: str, prompt: str, action_label: str = "Criar",
+                 initial_value: str = ""):
         self.result = None
         self.window = tk.Toplevel(parent)
         self.window.withdraw()
@@ -529,7 +538,7 @@ class TextInputDialog:
         self.window.configure(bg=THEME.paper)
         self.window.resizable(False, False)
         self.window.transient(parent)
-        self._build_content(prompt)
+        self._build_content(prompt, action_label, initial_value)
         self.window.bind("<Return>", self._submit_event)
         self.window.bind("<Escape>", self._cancel_event)
         self.window.protocol("WM_DELETE_WINDOW", self.cancel)
@@ -538,7 +547,7 @@ class TextInputDialog:
         self.window.grab_set()
         self.window.after_idle(self.text_entry.focus_set)
 
-    def _build_content(self, prompt: str):
+    def _build_content(self, prompt: str, action_label: str, initial_value: str):
         width, height = THEME.layout.text_dialog_size
         panel = tk.Frame(
             self.window, bg=THEME.state_panel, padx=THEME.layout.text_dialog_padding,
@@ -560,16 +569,17 @@ class TextInputDialog:
             font=THEME.font_body,
         )
         self.text_entry.pack(fill="x", ipady=7)
-        self._build_actions(panel)
+        self.text_entry.insert(0, initial_value)
+        self._build_actions(panel, action_label)
 
-    def _build_actions(self, parent):
+    def _build_actions(self, parent, action_label: str):
         actions = tk.Frame(parent, bg=THEME.state_panel)
         actions.pack(fill="x", pady=(22, 0))
         actions.columnconfigure(0, weight=1)
         make_button(actions, "Cancelar", "secondary", pady=8, command=self.cancel).grid(
             row=0, column=0, sticky="e", padx=(0, 8),
         )
-        make_button(actions, "Criar", "primary", pady=8, command=self.submit).grid(
+        make_button(actions, action_label, "primary", pady=8, command=self.submit).grid(
             row=0, column=1, sticky="e",
         )
 
@@ -596,9 +606,10 @@ class TextInputDialog:
         self.window.destroy()
 
 
-def ask_text(parent, title: str, prompt: str) -> str | None:
+def ask_text(parent, title: str, prompt: str, action_label: str = "Criar",
+             initial_value: str = "") -> str | None:
     """Mostra entrada de texto modal; retorna None se for cancelada."""
-    dialog = TextInputDialog(parent, title, prompt)
+    dialog = TextInputDialog(parent, title, prompt, action_label, initial_value)
     parent.wait_window(dialog.window)
     return dialog.result
 
@@ -2299,6 +2310,8 @@ class CadernoApp:
         self._attach_word_count(body)
         self.body_editor.bind("<Command-b>", lambda _event: self._toggle_emphasis("**"))
         self.body_editor.bind("<Command-i>", lambda _event: self._toggle_emphasis("*"))
+        self.body_editor.bind("<Command-v>", self._paste_clipboard_image)
+        self.body_editor.bind("<Control-v>", self._paste_clipboard_image)
         self.body_editor.bind("<KP_Enter>", self._insert_note_newline)
         self.body_preview = None
         self.preview_scrollbar = None
@@ -2361,6 +2374,10 @@ class CadernoApp:
             header, "Adicionar imagem…", "secondary", pady=4,
             command=self.add_image_attachment,
         ).pack(side="right")
+        make_button(
+            header, "Colar imagem", "secondary", pady=4,
+            command=self.add_clipboard_image,
+        ).pack(side="right", padx=(0, 8))
         list_area = tk.Frame(panel, bg=THEME.state_panel)
         list_area.pack(fill="x", pady=(4, 0))
         self.attachment_canvas = tk.Canvas(
@@ -2418,6 +2435,10 @@ class CadernoApp:
                 row, text=attachment.name, bg=THEME.state_panel,
                 fg=THEME.ink, font=THEME.font_tiny,
             ).pack(side="left", fill="x", expand=True, anchor="w")
+            make_button(
+                row, "Renomear", "secondary", pady=3,
+                command=lambda item_id=attachment.id: self.rename_image_attachment(item_id),
+            ).pack(side="right", padx=(6, 0))
             make_button(
                 row, "Remover", "secondary", pady=3,
                 command=lambda item_id=attachment.id: self.remove_image_attachment(item_id),
@@ -2483,6 +2504,75 @@ class CadernoApp:
             return
         self.editor_attachments.append(loaded.attachment)
         self._refresh_attachment_list()
+
+    def add_clipboard_image(self):
+        """Anexa PNG/TIFF copiado após ação explícita pelo botão do editor."""
+        try:
+            data = read_clipboard_image_data()
+        except Exception:
+            data = None
+        if data is None:
+            show_alert(
+                self.root, "Imagem não encontrada",
+                "Copie uma imagem PNG ou TIFF e tente colá-la novamente.",
+            )
+            return
+        self._attach_clipboard_image(data)
+
+    def rename_image_attachment(self, attachment_id):
+        """Renomeia o anexo no rascunho; a mudança persiste ao salvar a nota."""
+        attachment = next(
+            (item for item in self.editor_attachments if item.id == attachment_id), None,
+        )
+        if attachment is None:
+            return False
+        requested_name = ask_text(
+            self.root, "Renomear imagem",
+            "Novo nome da imagem (a extensão correspondente ao conteúdo será mantida):",
+            action_label="Renomear", initial_value=attachment.name,
+        )
+        if requested_name is None:
+            return False
+        try:
+            renamed = rename_image_attachment(attachment, requested_name)
+        except ValueError:
+            show_alert(
+                self.root, "Nome de imagem inválido",
+                "Informe um nome simples de até 255 caracteres e mantenha a extensão do formato da imagem.",
+            )
+            return False
+        if renamed == attachment:
+            return False
+        self.editor_attachments = [
+            renamed if item.id == attachment_id else item for item in self.editor_attachments
+        ]
+        self._refresh_attachment_list()
+        return True
+
+    def _paste_clipboard_image(self, _event=None):
+        """Anexa clipboard de imagem; deixa a colagem padrão de texto seguir no Tk."""
+        try:
+            data = read_clipboard_image_data()
+        except Exception:
+            return None
+        if data is None:
+            return None
+        return self._attach_clipboard_image(data)
+
+    def _attach_clipboard_image(self, data: bytes):
+        """Valida, limita e anexa a imagem copiada somente ao rascunho atual."""
+        try:
+            loaded = load_clipboard_image(data)
+            self._validate_attachment_capacity(loaded.attachment)
+        except Exception:
+            show_alert(
+                self.root, "Imagem não adicionada",
+                "A imagem copiada é inválida ou excede os limites do cofre.",
+            )
+            return "break"
+        self.editor_attachments.append(loaded.attachment)
+        self._refresh_attachment_list()
+        return "break"
 
     def _validate_attachment_capacity(self, candidate):
         from .vault.codec import MAX_AGGREGATE, MAX_ATTACHMENT, MAX_ATTACHMENTS

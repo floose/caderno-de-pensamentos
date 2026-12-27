@@ -290,6 +290,67 @@ def test_removal_requires_confirmation_and_only_updates_the_selected_draft(monke
     assert prompt.call_count == 2
 
 
+def test_rename_image_changes_only_the_draft_and_cancel_keeps_original(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.root = Mock()
+    app._refresh_attachment_list = Mock()
+    original = VaultAttachment("one", "foto.png", "image/png", b"png-data")
+    app.editor_attachments = [original]
+    app.saved_editor_attachments = (original,)
+    ask = Mock(return_value="campo.png")
+    monkeypatch.setattr(ui, "ask_text", ask)
+
+    assert app.rename_image_attachment("one")
+    assert app.editor_attachments == [VaultAttachment("one", "campo.png", "image/png", b"png-data")]
+    assert app.saved_editor_attachments == (original,)
+    assert app._refresh_attachment_list.call_count == 1
+    assert ask.call_args.kwargs["action_label"] == "Renomear"
+
+    ask.return_value = None
+    assert not app.rename_image_attachment("one")
+    assert app.editor_attachments[0].name == "campo.png"
+    assert app._refresh_attachment_list.call_count == 1
+
+
+def test_rename_rejects_extension_mismatch_without_changing_draft(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.root = Mock()
+    app._refresh_attachment_list = Mock()
+    original = VaultAttachment("one", "foto.png", "image/png", b"png-data")
+    app.editor_attachments = [original]
+    monkeypatch.setattr(ui, "ask_text", Mock(return_value="campo.jpg"))
+    alert = Mock()
+    monkeypatch.setattr(ui, "show_alert", alert)
+
+    assert not app.rename_image_attachment("one")
+    assert app.editor_attachments == [original]
+    app._refresh_attachment_list.assert_not_called()
+    alert.assert_called_once()
+
+
+def test_renamed_attachment_name_is_encrypted_and_persists_after_reopen(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-renamed-attachment.cpv"
+    session, image_bytes = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    monkeypatch.setattr(ui, "ask_text", Mock(return_value="campo.png"))
+    monkeypatch.setattr(ui, "show_alert", Mock())
+    app._refresh_attachment_list = Mock()
+
+    assert app.rename_image_attachment("attachment-note")
+    assert app._has_pending_changes()
+    assert app.save_entry()
+
+    reopened = open_vault(path, "synthetic-password")
+    persisted = reopened.snapshot
+    descriptor = persisted.document["attachments"][0]
+    attachment = persisted.attachments[0]
+    assert descriptor["filename"] == "campo.png"
+    assert descriptor["media_type"] == "image/png"
+    assert attachment.name == "campo.png"
+    assert attachment.data == image_bytes
+    reopened.close()
+
+
 def test_invalid_preview_keeps_the_draft_and_reports_a_generic_error(monkeypatch):
     app = ui.CadernoApp.__new__(ui.CadernoApp)
     app.root = Mock()
@@ -1093,6 +1154,37 @@ def test_export_note_cancellation_and_empty_title_do_not_write(tmp_path, monkeyp
     alert.assert_called_once()
     assert list(tmp_path.glob("*.md")) == []
     session.close()
+
+
+def test_pasting_clipboard_image_adds_draft_attachment_without_replacing_note(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-current.cpv"
+    session, _image = vault_with_attached_note(path)
+    app = app_for_saved_note(session)
+    pasted_image = (Path(__file__).parent / "fixtures" / "pixel.png").read_bytes()
+    app._refresh_attachment_list = Mock()
+    monkeypatch.setattr(ui, "read_clipboard_image_data", lambda: pasted_image)
+
+    result = app._paste_clipboard_image()
+
+    assert result == "break"
+    assert len(app.editor_attachments) == 2
+    pasted = app.editor_attachments[-1]
+    assert pasted.name == "imagem-colada.png" and pasted.media_type == "image/png"
+    assert pasted.data.startswith(b"\x89PNG\r\n\x1a\n")
+    assert app.saved_editor_attachments == (app.editor_attachments[0],)
+    assert len(session.snapshot.attachments) == 1
+    assert app._has_pending_changes()
+    app._refresh_attachment_list.assert_called_once_with()
+    session.close()
+
+
+def test_pasting_non_image_clipboard_leaves_default_text_paste_available(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.editor_attachments = []
+    monkeypatch.setattr(ui, "read_clipboard_image_data", lambda: None)
+
+    assert app._paste_clipboard_image() is None
+    assert app.editor_attachments == []
 
 
 def test_ui_export_cancel_and_save_failure_stop_before_selecting_destination(tmp_path, monkeypatch):
