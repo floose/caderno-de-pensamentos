@@ -10,9 +10,17 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
-## Candidata 1.4 para instalação local
+## Candidata 1.4.1 · 2026-12-31
 
-Pacote arm64 em `build/v1.4/Caderno-1.4-arm64.zip` e roteiro em `build/v1.4/Validar-no-Mac.txt`. SHA-256 do ZIP: `5a27bb1ae987af8a49650fe3dbe73fdec902af8ae05456b749e30de5f81f1b1c`. Fonte identificada no manifesto por `3af8c8b1cbe34193d6f0c0cb8301d82ed9cf8541b09e9a2857c2370d7a0c8063`. O ZIP extraído passou na conferência de conteúdo, links, modos, versão, assinatura e entitlements. A suíte completa passou com 366 testes em 440.19 s. Os ensaios empacotados do cofre e o probe gráfico do App Sandbox passaram. O usuário instalou e validou a cópia em Aplicativos com dados sintéticos. Candidato aprovado para integração local na main.
+- Pacote arm64: `build/v1.4.1/Caderno-1.4.1-arm64.zip`; roteiro de aceite: `build/v1.4.1/Validar-no-Mac.txt`.
+- SHA-256 do ZIP: `9ea2c17f0e2463de69a830c5ca0089199ef3bc2e59fb54e9e21a335b8b09a56c`. Fonte do manifesto: `c015a67b018fa9ea7f68cabff7206ee3e772e20e89b368832e9d250e25c98f5f`, commit `3472e9d7362a98c6ee7d625108a381d368977214`.
+- Suíte completa: **370 testes aprovados em 440,01 s**. `scripts/build_macos_app.command --build-only` passou. Probes empacotados CPV1, troca de senha e backup/restauração passaram; executável arm64, versão 1.4.1 no plist, assinatura ad hoc e ZIP conferidos. Argon2id (3 amostras) teve mediana de 2,177 s.
+- O probe gráfico do App Sandbox falhou duas vezes com código `-6`, sem saída/checkpoint Tk nem relatório `.ips`. Não declarar a validação gráfica aprovada. O aceite manual da janela real e da cópia instalada, inclusive Modo Carta e tela cheia, continua pendente.
+- A entrega inclui Modo Carta centralizado, alternância para largura ampla, menu de contexto para renomear coleção e criar nota diretamente nela. O formato CPV1 não mudou.
+
+## Versão 1.4 · candidata anterior aprovada localmente
+
+Pacote arm64 em `build/v1.4/Caderno-1.4-arm64.zip` e roteiro em `build/v1.4/Validar-no-Mac.txt`. SHA-256 do ZIP: `5a27bb1ae987af8a49650fe3dbe73fdec902af8ae05456b749e30de5f81f1b1c`. Fonte identificada no manifesto por `3af8c8b1cbe34193d6f0c0cb8301d82ed9cf8541b09e9a2857c2370d7a0c8063`. O ZIP extraído passou na conferência de conteúdo, links, modos, versão, assinatura e entitlements. A suíte completa passou com 366 testes em 440.19 s. Os ensaios empacotados do cofre e o probe gráfico do App Sandbox passaram. O usuário instalou e validou a cópia em Aplicativos com dados sintéticos.
 
 ## Inspeção do App Sandbox · 2026-12-31
 
@@ -57,8 +65,8 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 
 ## Git e organização
 
-- Branch ativa `feature/paste-clipboard-images`, baseada no commit `1ed137d` antes do commit deste progresso. Esta etapa reúne os atalhos, o seletor de coleção, o roteiro de UI, o changelog e a reavaliação da V1.3. Não houve autorização para merge ou push; ambos exigem instrução específica.
-- Nesta preparação, builds antigas e artefatos intermediários da pasta `build/` foram movidos para `build/lixo/`; o inventário está em `build/lixo/INVENTARIO.md`. Nenhum item foi excluído. A nova build ocupa `build/v1.3/`.
+- Branch ativa `main`. Os commits locais `038c901`, `0fcd138` e `3472e9d` estão incluídos na preparação da v1.4.1 e aguardam push.
+- A build fica em `build/v1.4.1/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
 
@@ -83,7 +91,7 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 ## Retomada
 
-1. Conferir branch, alterações, instruções e o [plano](Plano_do_projeto.md). Para o aceite manual, usar `./testar_ui.command --sandbox-documentos` com o pacote local. O launcher cria o perfil sintético e reabre o app ao final da primeira sessão.
+1. Conferir branch e estado do Git. O ZIP 1.4.1 está em `build/v1.4.1/Caderno-1.4.1-arm64.zip`; usar `build/v1.4.1/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. O probe integrado passou em 2026-12-31. O usuário confirmou o aceite manual da v1.3. Para a candidata 1.4, seguir o roteiro da cópia instalada indicado acima.
-4. Recompilar em diretório novo conforme o [README](README.md). Conferir a integridade após extrair o ZIP. Registrar o aceite manual em separado e atualizar a memória após cada mudança de candidata.
+3. Na v1.4.1, suíte completa passou com 370 testes; build-only, assinatura, arquitetura arm64, ZIP e probes empacotados do cofre passaram. O probe gráfico do App Sandbox falhou duas vezes com código -6 antes de checkpoint Tk; a validação gráfica e o aceite manual da cópia instalada estão pendentes.
+4. Commits locais da v1.4.1 aguardam push. Não afirmar validação do App Sandbox gráfico até o probe passar.
