@@ -93,7 +93,16 @@ def test_clicking_sidebar_collection_filters_and_reclick_clears_without_losing_d
     app.collection_items = Mock()
     app.collection_items.winfo_children.return_value = []
     app.filter_button = Mock()
+    app.root = Mock()
     labels = []
+    menus = []
+
+    def menu_factory(*_args, **_options):
+        menu = Mock()
+        menu.commands = []
+        menu.add_command = lambda **options: menu.commands.append(options)
+        menus.append(menu)
+        return menu
 
     def label_factory(*_args, **options):
         label = FakeEntry()
@@ -106,6 +115,9 @@ def test_clicking_sidebar_collection_filters_and_reclick_clears_without_losing_d
         return label
 
     monkeypatch.setattr(ui.tk, "Label", label_factory)
+    monkeypatch.setattr(ui.tk, "Menu", menu_factory)
+    app.rename_collection = Mock(return_value=True)
+    app.new_entry = Mock()
     app._render_collection_list()
 
     archive = labels[1]
@@ -121,6 +133,100 @@ def test_clicking_sidebar_collection_filters_and_reclick_clears_without_losing_d
     assert app.collection_filter_id is None
     assert app.note_entry_ids == ["entry-art", "entry-archive"]
     assert app.filter_button.configure.call_args.kwargs == {"text": "Filtrar ▾"}
+    event = Mock(x_root=120, y_root=240)
+    assert archive.bindings["<Button-3>"](event) == "break"
+    assert menus[0].tk_popup.call_args.args == (120, 240)
+    assert [command["label"] for command in menus[0].commands] == [
+        "Renomear", "Nova nota nesta coleção",
+    ]
+    menus[0].commands[0]["command"]()
+    app.rename_collection.assert_called_once_with("collection-archive")
+    menus[0].commands[1]["command"]()
+    app.new_entry.assert_called_once_with("collection-archive")
+
+
+def test_sidebar_collection_rename_persists_name_and_preserves_id(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-rename-collection.cpv"
+    snapshot = VaultSnapshot({
+        "schema_version": 1,
+        "collections": [
+            {"id": "collection-general", "name": "Geral"},
+            {"id": "collection-project", "name": "Projetos"},
+        ],
+        "attachments": [],
+        "entries": [{
+            "id": "entry-synthetic", "title": "Nota", "body_markdown": "Texto.",
+            "collection_id": "collection-project", "tags": [],
+            "created_at": "2026-10-24T09:00:00Z", "updated_at": "2026-10-24T09:00:00Z",
+            "published_at": None, "favorite": False, "attachments": [],
+        }],
+    })
+    session = create_vault(path, "synthetic-password", snapshot)
+    app = app_with_editor(session)
+    app.collection_items = Mock()
+    app.collection_items.winfo_children.return_value = []
+    app.collection_filter_id = None
+    app._render_collection_list = Mock()
+    monkeypatch.setattr(ui, "ask_text", Mock(return_value=" Trabalho "))
+    monkeypatch.setattr(ui, "show_alert", Mock())
+
+    assert app.rename_collection("collection-project")
+
+    collection = next(
+        item for item in session.snapshot.document["collections"]
+        if item["id"] == "collection-project"
+    )
+    assert collection["name"] == "Trabalho"
+    assert session.snapshot.document["entries"][0]["collection_id"] == "collection-project"
+    reopened = open_vault(path, "synthetic-password")
+    assert reopened.snapshot.document["collections"][1]["name"] == "Trabalho"
+    assert reopened.snapshot.document["entries"][0]["collection_id"] == "collection-project"
+    reopened.close()
+    session.close()
+
+
+def test_rename_collection_rejects_duplicate_and_cancel_preserves_name(tmp_path, monkeypatch):
+    path = tmp_path / "synthetic-duplicate-collection.cpv"
+    snapshot = VaultSnapshot({
+        "schema_version": 1,
+        "collections": [
+            {"id": "collection-general", "name": "Geral"},
+            {"id": "collection-project", "name": "Projetos"},
+        ],
+        "attachments": [], "entries": [],
+    })
+    session = create_vault(path, "synthetic-password", snapshot)
+    app = app_with_editor(session)
+    ask_name = Mock(side_effect=(" geral ", None))
+    alert = Mock()
+    monkeypatch.setattr(ui, "ask_text", ask_name)
+    monkeypatch.setattr(ui, "show_alert", alert)
+
+    assert not app.rename_collection("collection-project")
+    alert.assert_called_once_with(
+        app.root, "Coleção existente", "Já existe uma coleção chamada “geral”.",
+    )
+    assert not app.rename_collection("collection-project")
+    assert session.snapshot.document["collections"][1]["name"] == "Projetos"
+    session.close()
+
+
+def test_new_entry_from_collection_context_menu_uses_requested_collection(monkeypatch):
+    app = ui.CadernoApp.__new__(ui.CadernoApp)
+    app.session = Mock()
+    app._confirm_pending_changes = Mock(return_value=True)
+    app._editor_metadata = Mock(return_value=("collection-current", []))
+    app.refresh_notes = Mock()
+    app.title_entry = Mock()
+    app.focus_mode = False
+
+    app.new_entry("collection-target")
+
+    assert app.new_entry_collection_id == "collection-target"
+    assert app.active_entry_id is None
+    app._editor_metadata.assert_not_called()
+    app.refresh_notes.assert_called_once_with()
+    app.title_entry.focus_set.assert_called_once_with()
 
 
 def test_image_thumbnail_uses_clickable_cursor_and_opens_preview(monkeypatch):

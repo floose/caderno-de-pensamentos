@@ -2165,6 +2165,51 @@ class CadernoApp:
         self.refresh_notes()
         return True
 
+    def rename_collection(self, collection_id):
+        """Renomeia e persiste uma coleção, preservando seu identificador."""
+        if self.session is None or not self._confirm_pending_changes():
+            return False
+        snapshot = self.session.snapshot
+        collection = next(
+            (item for item in snapshot.document["collections"] if item["id"] == collection_id), None,
+        )
+        if collection is None:
+            return False
+        name = ask_text(
+            self.root, "Renomear coleção", "Novo nome da coleção:",
+            action_label="Renomear", initial_value=collection["name"],
+        )
+        if name is None:
+            return False
+        name = name.strip()
+        if not name or len(name) > 4096:
+            show_alert(self.root, "Nome inválido", "Informe um nome de até 4096 caracteres.")
+            return False
+        if any(
+            item["id"] != collection_id and item["name"].casefold() == name.casefold()
+            for item in snapshot.document["collections"]
+        ):
+            show_alert(self.root, "Coleção existente", f"Já existe uma coleção chamada “{name}”.")
+            return False
+        document = snapshot.document
+        next(item for item in document["collections"] if item["id"] == collection_id)["name"] = name
+        try:
+            self.session.save(VaultSnapshot(document, snapshot.attachments))
+        except CapacityExceededError as error:
+            self._show_capacity_alert(error)
+            return False
+        except DurabilityUncertainError:
+            self._render_collection_list()
+            self.refresh_notes()
+            show_alert(self.root, "Gravação incerta", "Confira a base antes de fechar.")
+            return False
+        except Exception:
+            show_alert(self.root, "Não foi possível renomear", "A coleção não foi renomeada.")
+            return False
+        self._render_collection_list()
+        self.refresh_notes()
+        return True
+
     def _render_collection_list(self):
         """Mostra as coleções da sessão atual ou o estado vazio da barra lateral."""
         area = getattr(self, "collection_items", None)
@@ -2192,6 +2237,11 @@ class CadernoApp:
             label.pack(fill="x")
             for event in ("<Button-1>", "<Return>", "<space>"):
                 label.bind(event, lambda _event, ident=collection_id: self.filter_by_collection(ident))
+            for event in ("<Button-2>", "<Button-3>", "<Control-Button-1>"):
+                label.bind(
+                    event,
+                    lambda click, ident=collection_id: self._show_collection_context_menu(click, ident),
+                )
             label.bind(
                 "<Enter>",
                 lambda event, ident=collection_id: self._collection_item_hover(event.widget, ident, True),
@@ -2200,6 +2250,23 @@ class CadernoApp:
                 "<Leave>",
                 lambda event, ident=collection_id: self._collection_item_hover(event.widget, ident, False),
             )
+
+    def _show_collection_context_menu(self, event, collection_id: str):
+        """Abre ações da coleção sob o ponteiro, sem aplicar o filtro lateral."""
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(
+            label="Renomear",
+            command=lambda: self.rename_collection(collection_id),
+        )
+        menu.add_command(
+            label="Nova nota nesta coleção",
+            command=lambda: self.new_entry(collection_id),
+        )
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return "break"
 
     def _collection_item_hover(self, label, collection_id: str, hovered: bool):
         """Destaca uma coleção no hover ou enquanto seu filtro está ativo."""
@@ -3077,10 +3144,10 @@ class CadernoApp:
         self.active_entry_id = entry_id
         self.refresh_notes()
 
-    def new_entry(self):
+    def new_entry(self, collection_id=None):
         if self.session is None or not self._confirm_pending_changes():
             return
-        self.new_entry_collection_id = self._editor_metadata()[0]
+        self.new_entry_collection_id = collection_id or self._editor_metadata()[0]
         self.active_entry_id = None
         self.refresh_notes()
         if not self.focus_mode:
