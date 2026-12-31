@@ -4,7 +4,9 @@ Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou pos
 
 ## Instalar no Mac
 
-Suíte completa da fonte: 376 testes aprovados. Montagem e provas do pacote 1.4.3 pendentes.
+O pacote arm64 1.4.3 foi montado. Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
+
+SHA-256 do ZIP local: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`.
 
 1. Na raiz do projeto, localize `build/v1.4.3/Caderno-1.4.3-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
 2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.

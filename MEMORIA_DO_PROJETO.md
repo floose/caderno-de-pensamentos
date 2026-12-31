@@ -15,7 +15,8 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Reúne o trabalho desenvolvido como 1.4.2, número que não teve commit nem pacote. Funcionalidades, melhorias estéticas e correções no [CHANGELOG](CHANGELOG.md). Cofre e CPV1 intactos.
 - `save_entry` atualiza o editor no lugar por `_sync_saved_editor`; não voltar a chamar `refresh_notes` ao salvar, pois isso destrói cursor, desfazer e modo de escrita. `refresh_notes` continua valendo para troca, criação, descarte e exclusão de nota.
 - No editor, as ações são empacotadas antes do corpo para continuarem visíveis na janela mínima. O ensaio `--integrado` confere isso e o salvamento em Modo Carta.
-- Suíte completa da fonte: 376 testes aprovados. Montagem e provas do pacote 1.4.3 pendentes.
+- Pacote arm64: `build/v1.4.3/Caderno-1.4.3-arm64.zip`; roteiro de aceite: `build/v1.4.3/Validar-no-Mac.txt`. SHA-256 do ZIP: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte do manifesto: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`, commit `07c64b0`.
+- Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Ensaios de janela real `--integrado` e `--sessao` aprovados na fonte. Argon2id (3 amostras) teve mediana de 2,163 s. Aceite manual da cópia instalada pendente.
 - Inspeção do cofre (somente leitura): nenhum defeito encontrado no núcleo criptográfico; um leitor em C, escrito pela especificação, abriu um cofre sintético. Pendências para uma próxima versão, sem mudar o formato: criar base ou backup em exFAT falha porque a publicação usa hard link; falta de memória e erro de E/S durante a abertura viram "senha incorreta"; erros como `AuthenticationError` não são exportados por `caderno.vault`; falta um cofre de referência fixo nos testes.
 
 ## Candidata 1.4.1 · 2026-12-31
@@ -101,5 +102,5 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 1. Conferir branch e estado do Git. O ZIP 1.4.3 está em `build/v1.4.3/Caderno-1.4.3-arm64.zip`; usar `build/v1.4.3/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. Na v1.4.1, suíte completa passou com 370 testes; build-only, assinatura, arquitetura arm64, ZIP e probes empacotados do cofre passaram. O probe gráfico do App Sandbox também passou, iniciado fora de outro sandbox. O aceite manual da cópia instalada está pendente.
+3. Resultados da v1.4.3 na seção da candidata; falta o aceite manual da cópia instalada.
 4. Commits locais da v1.4.1 e da v1.4.3 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.

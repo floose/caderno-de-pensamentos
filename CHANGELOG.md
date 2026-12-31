@@ -28,7 +28,8 @@ A numeração passa da 1.4.1 para a 1.4.3: a 1.4.2 existiu só como etapa de des
 ### Entrega
 
 - O formato CPV1 não mudou; as bases existentes continuam compatíveis.
-- Suíte completa da fonte: 376 testes aprovados. Montagem e provas do pacote 1.4.3 pendentes.
+- Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Aceite manual da cópia instalada pendente.
+- ZIP local: `build/v1.4.3/Caderno-1.4.3-arm64.zip`. SHA-256: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`, commit `07c64b0`.
 
 ## 1.4.1 — editor em Modo Carta e ações de coleção
 
