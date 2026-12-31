@@ -4,7 +4,7 @@ Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou pos
 
 ## Instalar no Mac
 
-O pacote arm64 1.4.1 foi montado. A suíte completa passou com 370 testes; os probes empacotados do cofre, troca de senha e backup/restauração passaram. O ZIP foi verificado, a assinatura ad hoc é válida e o executável é arm64. O probe gráfico do App Sandbox terminou com código -6 antes de produzir checkpoints Tk ou relatório de crash; a validação gráfica e o aceite manual da cópia instalada continuam pendentes.
+O pacote arm64 1.4.1 foi montado. A suíte completa passou com 370 testes; os probes empacotados do cofre, troca de senha e backup/restauração passaram. O ZIP foi verificado, a assinatura ad hoc é válida e o executável é arm64. O probe gráfico do App Sandbox passou quando iniciado fora de outro sandbox; as falhas anteriores com código -6 vieram do ambiente de execução, não do pacote. O aceite manual da cópia instalada continua pendente.
 
 SHA-256 do ZIP local: `9ea2c17f0e2463de69a830c5ca0089199ef3bc2e59fb54e9e21a335b8b09a56c`. Fonte: `c015a67b018fa9ea7f68cabff7206ee3e772e20e89b368832e9d250e25c98f5f`.
 
@@ -58,7 +58,7 @@ scripts/build_macos_app.command
 ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.1-arm64.zip"
 ```
 
-Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. O roteiro específico desta versão fica em `build/v1.4.1/Validar-no-Mac.txt`.
+Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro específico desta versão fica em `build/v1.4.1/Validar-no-Mac.txt`.
 
 Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.1` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 

@@ -82,18 +82,54 @@ def test_crash_summary_shows_only_exception_and_frames(
     reports = tmp_path / "Library/Logs/DiagnosticReports"
     reports.mkdir(parents=True)
     report = reports / "CadernoSandboxProbe-test.ips"
-    report.write_text(json.dumps({
+    header = json.dumps({"app_name": "CadernoSandboxProbe"})
+    body = json.dumps({
         "exception": {"type": "EXC_CRASH", "signal": "SIGABRT"},
         "termination": {"reason": "synthetic failure"},
         "faultingThread": 0,
-        "threads": [{"frames": [{"imageName": "Tk", "symbol": "Tcl_Panic"}]}],
-    }), encoding="utf-8")
+        "threads": [{"frames": [{"imageIndex": 1, "symbol": "Tcl_Panic"}]}],
+        "usedImages": [{"name": "dyld"}, {"name": "Tk", "path": str(tmp_path)}],
+    }, indent=2)
+    report.write_text(f"{header}\n{body}", encoding="utf-8")
 
     summary = diagnostic_runner.crash_summary(0)
 
     assert "SIGABRT" in summary
     assert "Tk!Tcl_Panic" in summary
     assert str(tmp_path) not in summary
+
+
+def test_crash_summary_waits_for_late_report(diagnostic_runner, monkeypatch):
+    calls = []
+    monkeypatch.setattr(diagnostic_runner, "_recent_crash_reports",
+                        lambda _started_at: calls.append(1) or [])
+    monkeypatch.setattr(diagnostic_runner.time, "monotonic", lambda: len(calls))
+    monkeypatch.setattr(diagnostic_runner.time, "sleep", lambda _seconds: None)
+
+    assert "nenhum relatório" in diagnostic_runner.crash_summary(0, wait_seconds=3)
+    assert len(calls) == 3
+
+
+def test_runner_stops_before_launch_inside_another_sandbox(
+        diagnostic_runner, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["run_sandbox_probe.py", "--mvp"])
+    monkeypatch.setattr(diagnostic_runner, "running_in_sandbox", lambda: True)
+
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("O probe não deveria ser verificado nem lançado")
+
+    monkeypatch.setattr(diagnostic_runner.subprocess, "run", unexpected)
+    with pytest.raises(SystemExit) as stopped:
+        diagnostic_runner.main()
+
+    assert stopped.value.code == diagnostic_runner.NOT_RUN_EXIT_CODE
+    assert "NÃO EXECUTADO" in capsys.readouterr().err
+
+
+def test_sandbox_detection_tolerates_missing_private_api(
+        diagnostic_runner, monkeypatch):
+    monkeypatch.setattr(diagnostic_runner.ctypes, "CDLL", lambda _name: object())
+    assert diagnostic_runner.running_in_sandbox() is False
 
 
 def test_packaged_ui_probe_expects_original_and_pasted_image(monkeypatch):

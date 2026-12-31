@@ -15,7 +15,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Pacote arm64: `build/v1.4.1/Caderno-1.4.1-arm64.zip`; roteiro de aceite: `build/v1.4.1/Validar-no-Mac.txt`.
 - SHA-256 do ZIP: `9ea2c17f0e2463de69a830c5ca0089199ef3bc2e59fb54e9e21a335b8b09a56c`. Fonte do manifesto: `c015a67b018fa9ea7f68cabff7206ee3e772e20e89b368832e9d250e25c98f5f`, commit `3472e9d7362a98c6ee7d625108a381d368977214`.
 - Suíte completa: **370 testes aprovados em 440,01 s**. `scripts/build_macos_app.command --build-only` passou. Probes empacotados CPV1, troca de senha e backup/restauração passaram; executável arm64, versão 1.4.1 no plist, assinatura ad hoc e ZIP conferidos. Argon2id (3 amostras) teve mediana de 2,177 s.
-- O probe gráfico do App Sandbox falhou duas vezes com código `-6`, sem saída/checkpoint Tk nem relatório `.ips`. Não declarar a validação gráfica aprovada. O aceite manual da janela real e da cópia instalada, inclusive Modo Carta e tela cheia, continua pendente.
+- O probe gráfico do App Sandbox passou na v1.4.1 e na v1.4, sem recompilar, quando iniciado fora de outro sandbox. O código `-6` foi reproduzido ao iniciá-lo dentro de um sandbox externo; `run_sandbox_probe.py` agora detecta isso e retorna 75 (`NÃO EXECUTADO`). Agentes devem rodar esse probe fora do próprio sandbox ou pedir ao usuário que use o Terminal.app. O aceite manual da janela real e da cópia instalada, inclusive Modo Carta e tela cheia, continua pendente. Detalhes em [`DIAGNOSTICO_PROBE_GRAFICO_SANDBOX_v1.4.1.md`](DIAGNOSTICO_PROBE_GRAFICO_SANDBOX_v1.4.1.md).
 - A entrega inclui Modo Carta centralizado, alternância para largura ampla, menu de contexto para renomear coleção e criar nota diretamente nela. O formato CPV1 não mudou.
 
 ## Versão 1.4 · candidata anterior aprovada localmente
@@ -93,5 +93,5 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 1. Conferir branch e estado do Git. O ZIP 1.4.1 está em `build/v1.4.1/Caderno-1.4.1-arm64.zip`; usar `build/v1.4.1/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. Na v1.4.1, suíte completa passou com 370 testes; build-only, assinatura, arquitetura arm64, ZIP e probes empacotados do cofre passaram. O probe gráfico do App Sandbox falhou duas vezes com código -6 antes de checkpoint Tk; a validação gráfica e o aceite manual da cópia instalada estão pendentes.
-4. Commits locais da v1.4.1 aguardam push. Não afirmar validação do App Sandbox gráfico até o probe passar.
+3. Na v1.4.1, suíte completa passou com 370 testes; build-only, assinatura, arquitetura arm64, ZIP e probes empacotados do cofre passaram. O probe gráfico do App Sandbox também passou, iniciado fora de outro sandbox. O aceite manual da cópia instalada está pendente.
+4. Commits locais da v1.4.1 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.

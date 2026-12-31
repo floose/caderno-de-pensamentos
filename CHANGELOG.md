@@ -7,7 +7,7 @@
 - O clique direito numa coleção oferece **Renomear** e **Nova nota nesta coleção**; Control-clique também abre o menu no Mac.
 - A versão preserva a compatibilidade com bases CPV1 v1.
 - Suíte completa: 370 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados; ZIP íntegro, assinatura válida e executável arm64.
-- A prova gráfica do App Sandbox terminou com código -6 antes de produzir checkpoints Tk ou relatório de crash. Aceite manual da janela e da cópia instalada permanece pendente.
+- A prova gráfica do App Sandbox passou no pacote sem alterações. O código -6 anterior ocorre quando o probe é iniciado dentro de outro sandbox; o executor agora detecta essa condição e informa que a prova não foi executada. A leitura de relatórios `.ips` também foi corrigida. Aceite manual da janela e da cópia instalada permanece pendente.
 - ZIP local: `build/v1.4.1/Caderno-1.4.1-arm64.zip`. SHA-256: `9ea2c17f0e2463de69a830c5ca0089199ef3bc2e59fb54e9e21a335b8b09a56c`. Fonte: `c015a67b018fa9ea7f68cabff7206ee3e772e20e89b368832e9d250e25c98f5f`, commit `3472e9d`.
 
 ## 1.4 — sandbox e validação local (31/12/2026)
