@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.1 — editor em Modo Carta e ações de coleção
+
+- No modo Expandir escrita, **Modo Carta** centraliza uma folha de largura fixa, com área de texto inspirada na largura do Word em zoom de 100%; **Largura ampla** restaura o campo fluido.
+- A folha mantém a largura e o alinhamento central ao redimensionar ou maximizar a janela. O fundo e a página usam cores da paleta existente.
+- O clique direito numa coleção oferece **Renomear** e **Nova nota nesta coleção**; Control-clique também abre o menu no Mac.
+- A versão preserva a compatibilidade com bases CPV1 v1.
+- Build arm64 e validações desta entrega serão registradas após a conferência do pacote.
+
 ## 1.4 — sandbox e validação local (31/12/2026)
 
 - Corrige a montagem do probe do App Sandbox e a verificação de anexos reabertos.

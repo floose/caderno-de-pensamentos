@@ -1,12 +1,12 @@
-# Caderno de Pensamentos 1.4
+# Caderno de Pensamentos 1.4.1
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
 
 ## Instalar no Mac
 
-O pacote 1.4 passou a suíte completa de 366 testes, os probes empacotados do cofre e do App Sandbox e o aceite manual em uma instalação local com dados sintéticos. O ZIP arm64 foi extraído e conferido.
+O pacote 1.4.1 está em preparação. Esta seção será atualizada com os resultados da suíte, das verificações do pacote e os dados de integridade após a build.
 
-1. Na raiz do projeto, localize `build/v1.4/Caderno-1.4-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+1. Na raiz do projeto, localize `build/v1.4.1/Caderno-1.4.1-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
 2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
 3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
 
@@ -26,7 +26,9 @@ A proteção cobre dados armazenados. Enquanto uma base está aberta, o conteúd
 
 Use **⌘N** para criar uma nota e **⌘S** para salvar. **⌘J** leva o foco ao texto; **⌘F** foca a busca de notas; **⌘K** abre a busca rápida de coleções. No corpo, **⌘B** alterna o negrito e **⌘I** alterna o itálico em Markdown. **⌃⌘E** (Control + Command + E) expande ou restaura a escrita. **Escape** sai da escrita expandida. A contagem de palavras acompanha o rascunho. Clique numa miniatura de imagem anexada para abri-la em uma janela ampliada. Use **Renomear** ao lado da imagem; o Caderno preserva sua extensão e só grava o novo nome ao salvar a nota. Remover uma imagem pede confirmação. No calendário, o número vermelho ao lado do dia indica quantas notas foram criadas naquela data.
 
-Clique numa coleção da barra lateral para filtrar a lista de notas; clique novamente nela para limpar esse filtro. Os filtros de busca, hashtag, favorita e calendário continuam combináveis. Controles ativos mostram o cursor de mão; itens desativados mantêm a seta.
+Clique numa coleção da barra lateral para filtrar a lista de notas; clique novamente nela para limpar esse filtro. Clique com o botão direito numa coleção para renomeá-la ou criar uma nota já associada a ela. No Mac, Control-clique também abre esse menu. Os filtros de busca, hashtag, favorita e calendário continuam combináveis. Controles ativos mostram o cursor de mão; itens desativados mantêm a seta.
+
+Use **Expandir escrita** para ocultar a navegação e os metadados. Nesse modo, **Modo Carta** centraliza uma folha de largura fixa com área de escrita próxima à largura de texto do Word em zoom de 100%. A folha mantém a largura ao redimensionar ou usar tela cheia; a área visível acompanha a altura da janela. **Largura ampla** restaura o campo fluido.
 
 Copie uma imagem no macOS e use **Colar imagem** ou **⌘V** no corpo da nota. A colagem de texto continua normal; uma imagem copiada aparece como anexo em rascunho até salvar a nota.
 
@@ -49,12 +51,12 @@ Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os m
 Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
 
 ```sh
-export CADERNO_BUILD_DIR=build/v1.4
+export CADERNO_BUILD_DIR=build/v1.4.1
 scripts/build_macos_app.command
-ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4-arm64.zip"
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.1-arm64.zip"
 ```
 
-Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.1` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 
 ## Referências
 

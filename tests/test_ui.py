@@ -44,6 +44,7 @@ def bare_app():
     app.favorite_button = Mock()
     app.editor_metadata_ready = False
     app.focus_mode = False
+    app.letter_mode = False
     app._focus_pack_info = {}
     app._activate = Mock()
     app._remember_path = Mock()
@@ -100,6 +101,12 @@ class FakeEditorWidget:
 
     def pack_configure(self, **options):
         self.pack_configure_options = options
+
+    def pack_propagate(self, value):
+        self.pack_propagate_value = value
+
+    def pack_forget(self):
+        self.pack_options.append({"forget": True})
 
     def bind(self, event, callback):
         self.bindings[event] = callback
@@ -1493,6 +1500,9 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
 
     assert app.focus_button.options["command"] == app.toggle_note_focus
     assert app.focus_button.options["text"] == "Expandir escrita  ⌃⌘E"
+    assert app.letter_mode_button.options == {
+        "text": "Modo Carta", "command": app.toggle_letter_mode,
+    }
     assert app.title_dates.options["text"] == ui.CadernoApp._format_note_dates(entry)
     assert "Criada em 20/10/2026" in app.title_dates.options["text"]
     assert "Modificada em 30/10/2026" in app.title_dates.options["text"]
@@ -1525,8 +1535,9 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
         "sidebar", "main_panel", "topbar", "content_panel", "welcome_area",
         "summary_area", "search_area", "state_area", "note_list_panel",
         "editor_panel", "title_header", "title_entry", "metadata_panel",
-        "title_dates", "body_header", "body_label", "body_frame",
-        "body_editor", "focus_button",
+        "title_dates", "body_header", "body_label", "body_frame", "body_surface",
+        "body_content",
+        "body_editor", "focus_button", "letter_mode_button",
     )
     for name in widget_names:
         setattr(app, name, FakePackWidget(side="left", fill="both", expand=True))
@@ -1542,6 +1553,7 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     app.root = Mock()
     app.root.bind.return_value = "focus-escape-binding"
     app.focus_mode = False
+    app.letter_mode = False
     app._focus_pack_info = {}
 
     app._confirm_pending_changes = Mock()
@@ -1566,6 +1578,7 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert app.tags_entry.value == "#rascunho"
     assert app.favorite_choice
     assert app.focus_button.configure_options["text"] == "Voltar ao caderno  ⌃⌘E"
+    assert app.letter_mode_button.saved_pack_options == {"side": "right", "padx": (0, 8)}
     assert app.body_editor.bindings["<Escape>"] is escape
     assert app.body_editor.bindings["<Command-v>"] is paste
     assert app.body_editor.bindings["<Control-v>"] is control_paste
@@ -1592,6 +1605,8 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert escape(None) == "break"
     app._confirm_pending_changes.assert_called_once_with()
     assert app.focus_button.configure_options["text"] == "Expandir escrita  ⌃⌘E"
+    assert app.letter_mode_button.configure_options["text"] == "Modo Carta"
+    assert app.letter_mode_button.manager == ""
 
     app.enter_note_focus()
     root_escape = app.root.bind.call_args.args[1]
@@ -1847,6 +1862,8 @@ def test_collection_search_dialog_handles_no_results_and_escape(monkeypatch):
 def test_expanded_editor_layout_applies_and_removes_margins_and_background():
     app = bare_app()
     app.body_frame = FakeEditorWidget()
+    app.body_surface = FakeEditorWidget()
+    app.body_content = FakeEditorWidget()
     app.editor_panel = FakeEditorWidget()
     app.body_editor = FakeEditorWidget()
 
@@ -1856,15 +1873,54 @@ def test_expanded_editor_layout_applies_and_removes_margins_and_background():
         "padx": ui.THEME.layout.focus_editor_horizontal_margin,
     }
     assert app.editor_panel.configure_options == {"bg": ui.THEME.panel}
+    assert app.body_frame.configure_options == {"bg": ui.THEME.panel}
     assert app.body_editor.configure_options == {"highlightthickness": 0}
 
     ui.CadernoApp._configure_focus_editor_layout(app, False)
 
     assert app.body_frame.pack_configure_options == {"padx": 0}
     assert app.editor_panel.configure_options == {"bg": ui.THEME.state_panel}
+    assert app.body_frame.configure_options == {"bg": ui.THEME.state_panel}
     assert app.body_editor.configure_options == {
         "highlightthickness": ui.THEME.layout.highlight_thickness,
     }
+
+
+def test_letter_mode_centers_fixed_paper_and_toggles_back_to_wide_layout():
+    app = bare_app()
+    app.body_frame = FakeEditorWidget()
+    app.body_surface = FakeEditorWidget()
+    app.body_content = FakeEditorWidget()
+    app.editor_panel = FakeEditorWidget()
+    app.body_editor = FakeEditorWidget()
+    app.focus_mode = True
+    app.letter_mode_button = FakeDialogWidget(text="Modo Carta")
+
+    ui.CadernoApp.toggle_letter_mode(app)
+
+    assert app.letter_mode
+    assert app.editor_panel.configure_options == {"bg": ui.THEME.state_panel}
+    assert app.body_frame.configure_options == {"bg": ui.THEME.paper}
+    assert app.body_surface.configure_options == {
+        "bg": ui.THEME.panel,
+        "width": ui.THEME.layout.focus_letter_page_width,
+        "padx": 0,
+    }
+    assert app.body_content.configure_options == {
+        "padx": ui.THEME.layout.focus_letter_page_padding,
+    }
+    assert app.body_surface.pack_propagate_value is False
+    assert app.body_surface.pack_options[-1] == {"fill": "y", "expand": True}
+    assert app.letter_mode_button.configure_options == {"text": "Largura ampla"}
+
+    ui.CadernoApp.toggle_letter_mode(app)
+
+    assert not app.letter_mode
+    assert app.body_frame.configure_options == {"bg": ui.THEME.panel}
+    assert app.body_surface.pack_propagate_value is True
+    assert app.body_surface.pack_options[-1] == {"fill": "both", "expand": True}
+    assert app.body_content.configure_options == {"padx": 0}
+    assert app.letter_mode_button.configure_options == {"text": "Modo Carta"}
 
 
 def test_numeric_keypad_enter_inserts_newline_and_stops_default_binding():

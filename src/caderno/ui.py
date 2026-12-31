@@ -41,7 +41,7 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.4"
+APP_VERSION = "1.4.1"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
@@ -137,6 +137,8 @@ class UILayout:
     notes_list_width: int
     notes_list_gap: int
     focus_editor_horizontal_margin: int
+    focus_letter_page_width: int
+    focus_letter_page_padding: int
 
 
 @dataclass(frozen=True)
@@ -250,6 +252,7 @@ THEME = UITheme(
         unsaved_dialog_size=(520, 220), unsaved_dialog_padding=24,
         notes_list_width=190, notes_list_gap=18,
         focus_editor_horizontal_margin=48,
+        focus_letter_page_width=816, focus_letter_page_padding=96,
     ),
 )
 
@@ -1593,6 +1596,7 @@ class CadernoApp:
         self.sort_mode = DEFAULT_SORT_MODE
         self.editor_metadata_ready = False
         self.focus_mode = False
+        self.letter_mode = False
         self._focus_pack_info = {}
         root.title("Caderno de Pensamentos")
         root.geometry(f"{THEME.layout.window_size[0]}x{THEME.layout.window_size[1]}")
@@ -1782,6 +1786,7 @@ class CadernoApp:
         self.collection_id_by_label = {}
         self.note_entry_ids = []
         self._focus_pack_info = {}
+        self.letter_mode = False
         self._release_editor_widgets()
 
     def _release_editor_widgets(self):
@@ -1792,7 +1797,8 @@ class CadernoApp:
             "collection_choice", "collection_selector", "favorite_button", "note_list",
             "editor_panel", "note_list_panel", "title_header", "metadata_panel",
             "body_header", "body_label", "word_count", "body_mode_button", "focus_button",
-            "body_frame", "body_scrollbar", "preview_scrollbar", "editor_actions",
+            "letter_mode_button", "body_frame", "body_surface", "body_content",
+            "body_scrollbar", "preview_scrollbar", "editor_actions",
             "delete_entry_button", "attachment_panel", "attachment_canvas",
             "attachment_list", "attachment_window",
         ):
@@ -2493,17 +2499,29 @@ class CadernoApp:
             command=self.toggle_note_focus,
         )
         self.focus_button.pack(side="right")
+        self.letter_mode_button = make_button(
+            self.body_header, "Modo Carta", "secondary", pady=5,
+            command=self.toggle_letter_mode,
+        )
         body_frame = tk.Frame(self.editor_panel, bg=THEME.state_panel)
         body_frame.pack(fill="both", expand=True)
         self.body_frame = body_frame
+        body_surface = tk.Frame(body_frame, bg=THEME.panel)
+        body_surface.pack(fill="both", expand=True)
+        self.body_surface = body_surface
+        body_content = tk.Frame(body_surface, bg=THEME.panel)
+        body_content.pack(fill="both", expand=True)
+        self.body_content = body_content
         self.body_editor = tk.Text(
-            body_frame, bg=THEME.panel, fg=THEME.ink,
+            body_content, bg=THEME.panel, fg=THEME.ink,
             insertbackground=THEME.green, font=THEME.font_text, height=8,
             wrap="word", undo=True, relief="flat",
             highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.field_border, highlightcolor=THEME.green,
         )
-        self.body_scrollbar = tk.Scrollbar(body_frame, orient="vertical", command=self.body_editor.yview)
+        self.body_scrollbar = tk.Scrollbar(
+            body_content, orient="vertical", command=self.body_editor.yview,
+        )
         self.body_editor.pack(side="left", fill="both", expand=True)
         self.body_scrollbar.pack(side="right", fill="y")
         self.body_editor.configure(yscrollcommand=self.body_scrollbar.set)
@@ -2831,13 +2849,13 @@ class CadernoApp:
         if self.body_preview is not None:
             return
         self.body_preview = tk.Text(
-            self.body_frame, bg=THEME.panel, fg=THEME.ink,
+            self.body_content, bg=THEME.panel, fg=THEME.ink,
             font=THEME.font_text, wrap="word", relief="flat", state="disabled",
             highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.field_border,
         )
         self.preview_scrollbar = tk.Scrollbar(
-            self.body_frame, orient="vertical", command=self.body_preview.yview,
+            self.body_content, orient="vertical", command=self.body_preview.yview,
         )
         self.body_preview.configure(yscrollcommand=self.preview_scrollbar.set)
         self._configure_preview_tags()
@@ -2978,6 +2996,7 @@ class CadernoApp:
         )
         self.focus_mode = True
         self.focus_button.configure(text=f"Voltar ao caderno  {NOTE_FOCUS_SHORTCUT_LABEL}")
+        self.letter_mode_button.pack(side="right", padx=(0, 8))
         self.body_editor.focus_set()
 
     def _focus_restore_anchor(self, widget):
@@ -3021,6 +3040,9 @@ class CadernoApp:
             pady=THEME.layout.state_vertical_padding,
         )
         self._configure_focus_editor_layout(False)
+        self.letter_mode = False
+        self.letter_mode_button.pack_forget()
+        self.letter_mode_button.configure(text="Modo Carta")
         binding = getattr(self, "_focus_escape_binding", None)
         if binding:
             self.root.unbind("<Escape>", binding)
@@ -3028,13 +3050,41 @@ class CadernoApp:
         self.focus_button.configure(text=f"Expandir escrita  {NOTE_FOCUS_SHORTCUT_LABEL}")
 
     def _configure_focus_editor_layout(self, expanded):
-        """Define margens e fundo do editor conforme o modo expandido."""
+        """Ajusta layout amplo ou Carta preservando o mesmo widget editável."""
         margin = THEME.layout.focus_editor_horizontal_margin if expanded else 0
         self.body_frame.pack_configure(padx=margin)
-        background = THEME.panel if expanded else THEME.state_panel
+        letter_mode = expanded and self.letter_mode
+        background = THEME.state_panel if letter_mode else (
+            THEME.panel if expanded else THEME.state_panel
+        )
         self.editor_panel.configure(bg=background)
+        self.body_frame.configure(bg=THEME.paper if letter_mode else background)
+        self.body_surface.pack_forget()
+        if letter_mode:
+            self.body_surface.configure(
+                bg=THEME.panel, width=THEME.layout.focus_letter_page_width,
+                padx=0,
+            )
+            self.body_surface.pack_propagate(False)
+            self.body_surface.pack(fill="y", expand=True)
+            self.body_content.configure(padx=THEME.layout.focus_letter_page_padding)
+        else:
+            self.body_surface.configure(bg=THEME.panel, width=1, padx=0)
+            self.body_surface.pack_propagate(True)
+            self.body_surface.pack(fill="both", expand=True)
+            self.body_content.configure(padx=0)
         border = 0 if expanded else THEME.layout.highlight_thickness
         self.body_editor.configure(highlightthickness=border)
+
+    def toggle_letter_mode(self):
+        """Alterna a página centralizada sem tocar no conteúdo ou na posição do cursor."""
+        if not self.focus_mode:
+            return
+        self.letter_mode = not self.letter_mode
+        self._configure_focus_editor_layout(True)
+        self.letter_mode_button.configure(
+            text="Largura ampla" if self.letter_mode else "Modo Carta",
+        )
 
     def _toggle_emphasis(self, marker):
         """Alterna ênfase Markdown em uma única ação de desfazer, mantendo a seleção."""
