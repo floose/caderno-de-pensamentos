@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-import hashlib
-import io
 import json
 import os
 import struct
 import unicodedata
+from dataclasses import dataclass
 
-from .model import AuthenticationError, InvalidVaultError, VaultAttachment, VaultSnapshot
+from .model import (
+    AuthenticationError, CapacityExceededError, InvalidVaultError,
+    VaultAttachment, VaultSnapshot,
+)
+from .schema import reject_duplicate_keys, validate_document_v1
 
 MAGIC = b"CPVAULT\0"
 VERSION = 1
@@ -18,13 +21,21 @@ MEM = 268435456
 SALT_BYTES = 16
 CHUNK = 65536
 STREAM_ABYTES = 17
-MAX_FILE = 14 * 1024 * 1024
-MAX_PLAINTEXT = 10 * 1024 * 1024
-MAX_MANIFEST = 8 * 1024 * 1024
+MAX_CONTENT_BYTES = 100_000_000
+MAX_STRUCTURE_BYTES = 10 * 1024 * 1024
+MAX_PLAINTEXT = MAX_CONTENT_BYTES + MAX_STRUCTURE_BYTES
+MAX_MANIFEST = MAX_PLAINTEXT
 MAX_ATTACHMENTS = 256
 MAX_ATTACHMENT = 8 * 1024 * 1024
-MAX_AGGREGATE = 8 * 1024 * 1024
+MAX_AGGREGATE = MAX_CONTENT_BYTES
 HEADER = struct.Struct(">8sHBBBIQ16s24s")
+MAX_FILE = HEADER.size + MAX_PLAINTEXT + (((MAX_PLAINTEXT + CHUNK - 1) // CHUNK) + 1) * (4 + STREAM_ABYTES)
+
+
+@dataclass(frozen=True, slots=True)
+class _EncodedSnapshot:
+    manifest: bytes
+    attachments: tuple[VaultAttachment, ...]
 
 
 def _bindings():
@@ -64,33 +75,95 @@ def new_key(password: str) -> tuple[bytes, bytes]:
 
 
 def _manifest(snapshot: VaultSnapshot) -> bytes:
-    """Serializa documento e descritores; dados binários ficam em registros próprios."""
-    attachments = []
-    total = 0
-    for item in snapshot.attachments:
-        size = len(item.data)
-        total += size
-        attachments.append({"id": item.id, "name": item.name, "media_type": item.media_type, "size": size})
-    if len(attachments) > MAX_ATTACHMENTS or total > MAX_AGGREGATE:
-        raise ValueError("Limites de anexos excedidos")
-    if any(len(a.data) > MAX_ATTACHMENT for a in snapshot.attachments):
-        raise ValueError("Limite por anexo excedido")
-    raw = json.dumps({"document": snapshot.document, "attachments": attachments}, ensure_ascii=False,
+    """Devolve o manifesto validado, com a mesma preparação usada na escrita."""
+    return _prepare_snapshot(snapshot).manifest
+
+
+def _prepare_snapshot(snapshot: VaultSnapshot) -> _EncodedSnapshot:
+    """Valida e mede os registros exatos antes de cifrar ou escrever no stream.
+
+    Não altera o snapshot. Schema inválido levanta InvalidVaultError; limites
+    excedidos levantam CapacityExceededError antes de qualquer byte de saída.
+    """
+    document = snapshot.document
+    validate_document_v1(document, snapshot.attachments)
+    content_size = _content_size(document, snapshot.attachments)
+    _check_attachment_capacity(snapshot.attachments)
+    attachments = [{"id": item.id, "name": item.name, "media_type": item.media_type,
+                    "size": len(item.data)} for item in snapshot.attachments]
+    raw = json.dumps({"document": document, "attachments": attachments}, ensure_ascii=False,
                      separators=(",", ":"), allow_nan=False).encode("utf-8")
-    if len(raw) > MAX_MANIFEST:
-        raise ValueError("Manifesto excede o limite")
-    return raw
+    encoded = _EncodedSnapshot(raw, snapshot.attachments)
+    _validate_encoded_capacity(encoded, content_size)
+    return encoded
+
+
+def _content_size(document: dict, attachments: tuple[VaultAttachment, ...]) -> int:
+    """Conta títulos/corpos UTF-8 e binários, excluindo metadados e escaping JSON."""
+    size = sum(len(item.data) for item in attachments)
+    size += sum(len(entry[field].encode("utf-8")) for entry in document["entries"]
+                for field in ("title", "body_markdown"))
+    if size > MAX_CONTENT_BYTES:
+        raise CapacityExceededError("content", actual_bytes=size, limit_bytes=MAX_CONTENT_BYTES)
+    return size
+
+
+def _check_structure_capacity(plaintext_size: int, content_size: int):
+    """Limita os bytes reais de metadados, expansão JSON e registros."""
+    size = plaintext_size - content_size
+    if size < 0:
+        raise InvalidVaultError("Contagem de estrutura CPV1 inválida")
+    if size > MAX_STRUCTURE_BYTES:
+        raise CapacityExceededError("structure", actual_bytes=size, limit_bytes=MAX_STRUCTURE_BYTES)
+
+
+def _attachment_header(attachment: VaultAttachment) -> bytes:
+    """Monta o cabeçalho binário usado tanto na medição quanto na emissão."""
+    ident = attachment.id.encode("utf-8")
+    if not ident or len(ident) > 65535:
+        raise ValueError("ID de anexo inválido")
+    return b"\x02" + struct.pack(">H", len(ident)) + ident + struct.pack(">Q", len(attachment.data))
+
+
+def _validate_encoded_capacity(encoded: _EncodedSnapshot, content_size: int):
+    """Recusa excesso antes da cifra; inclui cabeçalhos, frames e TAG_FINAL vazio."""
+    size = 5 + len(encoded.manifest)
+    size += sum(len(_attachment_header(item)) + len(item.data) for item in encoded.attachments)
+    _check_structure_capacity(size, content_size)
+    if len(encoded.manifest) > MAX_MANIFEST:
+        raise CapacityExceededError("manifest", actual_bytes=len(encoded.manifest), limit_bytes=MAX_MANIFEST)
+    if size > MAX_PLAINTEXT:
+        raise CapacityExceededError("plaintext", actual_bytes=size, limit_bytes=MAX_PLAINTEXT)
+    frames = (size + CHUNK - 1) // CHUNK + 1
+    file_size = HEADER.size + size + frames * (4 + STREAM_ABYTES)
+    if file_size > MAX_FILE:
+        raise CapacityExceededError("file", actual_bytes=file_size, limit_bytes=MAX_FILE)
+
+
+def _check_attachment_capacity(attachments):
+    if len(attachments) > MAX_ATTACHMENTS:
+        raise CapacityExceededError("attachment")
+    total = sum(len(item.data) for item in attachments)
+    if total > MAX_AGGREGATE:
+        raise CapacityExceededError("attachment", actual_bytes=total, limit_bytes=MAX_AGGREGATE)
+    for item in attachments:
+        if len(item.data) > MAX_ATTACHMENT:
+            raise CapacityExceededError("attachment", actual_bytes=len(item.data), limit_bytes=MAX_ATTACHMENT)
 
 
 def _records(snapshot: VaultSnapshot):
     """Produz manifesto primeiro e registros binários de anexos na ordem declarada."""
-    manifest = _manifest(snapshot)
-    yield b"\x01" + struct.pack(">I", len(manifest)) + manifest
-    for attachment in snapshot.attachments:
-        ident = attachment.id.encode("utf-8")
-        if not ident or len(ident) > 65535:
-            raise ValueError("ID de anexo inválido")
-        yield b"\x02" + struct.pack(">H", len(ident)) + ident + struct.pack(">Q", len(attachment.data))
+    encoded = _prepare_snapshot(snapshot)
+    yield from _encoded_records(encoded)
+
+
+def _encoded_records(encoded):
+    """Emite os bytes medidos na preparação sem copiar o manifesto inteiro."""
+    yield b"\x01" + struct.pack(">I", len(encoded.manifest))
+    for offset in range(0, len(encoded.manifest), CHUNK):
+        yield encoded.manifest[offset:offset + CHUNK]
+    for attachment in encoded.attachments:
+        yield _attachment_header(attachment)
         for offset in range(0, len(attachment.data), CHUNK):
             yield attachment.data[offset:offset + CHUNK]
 
@@ -109,20 +182,34 @@ def _write_frame(output, state, plaintext: bytes, aad: bytes, tag: int):
     bindings, _ = _bindings()
     cipher = bindings.crypto_secretstream_xchacha20poly1305_push(state, plaintext, aad, tag)
     if output.tell() + 4 + len(cipher) > MAX_FILE:
-        raise ValueError("Arquivo de cofre excede o limite")
+        raise CapacityExceededError("file", actual_bytes=output.tell() + 4 + len(cipher), limit_bytes=MAX_FILE)
     output.write(struct.pack(">I", len(cipher)))
     output.write(cipher)
 
 
 def encrypt_file(output, snapshot: VaultSnapshot, salt: bytes, key: bytes):
-    """Cifra registros em frames e encerra com TAG_FINAL; não fecha o stream."""
+    """Cifra snapshot válido em frames e encerra com TAG_FINAL, sem fechar o stream.
+
+    Excesso de capacidade levanta CapacityExceededError antes de escrever;
+    falhas de I/O propagam ao chamador, responsável pela publicação atômica.
+    """
+    encoded = _prepare_snapshot(snapshot)
+    _encrypt_prepared_file(output, encoded, salt, key)
+
+
+def _encrypt_prepared_file(output, encoded: _EncodedSnapshot, salt: bytes, key: bytes):
+    """Cifra uma preparação já validada, sem reserializar; propaga falhas de I/O."""
     bindings, _ = _bindings()
     aad, _, state = _header(salt, key)
     tag_message = bindings.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE
     tag_final = bindings.crypto_secretstream_xchacha20poly1305_TAG_FINAL
     output.write(aad)
     pending = bytearray()
-    for record in _records(snapshot):
+    total = 0
+    for record in _encoded_records(encoded):
+        total += len(record)
+        if total > MAX_PLAINTEXT:
+            raise CapacityExceededError("plaintext", actual_bytes=total, limit_bytes=MAX_PLAINTEXT)
         pending.extend(record)
         while len(pending) >= CHUNK:
             _write_frame(output, state, bytes(pending[:CHUNK]), aad, tag_message)
@@ -187,6 +274,8 @@ def decrypt_file(path: str, password: str):
         return _decrypt(path, password, bindings, state, tag_message, tag_final)
     except AuthenticationError:
         raise
+    except InvalidVaultError:
+        raise
     except Exception as exc:
         raise AuthenticationError("Senha incorreta ou arquivo alterado") from exc
 
@@ -215,38 +304,43 @@ def _decrypt(path, password, bindings, state, tag_message, tag_final):
 
 def _parse_plaintext(raw: bytes) -> VaultSnapshot:
     """Valida framing, manifesto e schema antes de construir o snapshot imutável."""
+    if len(raw) > MAX_PLAINTEXT:
+        raise InvalidVaultError("Conteúdo do cofre excede o limite")
     if len(raw) < 5 or raw[0] != 1:
         raise InvalidVaultError("Registros CPV1 inválidos")
     manifest_size = struct.unpack_from(">I", raw, 1)[0]
     if manifest_size > MAX_MANIFEST or 5 + manifest_size > len(raw):
         raise InvalidVaultError("Manifesto CPV1 inválido")
-    manifest = json.loads(raw[5:5 + manifest_size].decode("utf-8"))
-    if not isinstance(manifest, dict) or not isinstance(manifest.get("document"), dict):
+    manifest = json.loads(raw[5:5 + manifest_size].decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
+    if (not isinstance(manifest, dict) or set(manifest) != {"document", "attachments"}
+            or not isinstance(manifest.get("document"), dict)):
         raise InvalidVaultError("Documento inválido")
     if manifest["document"].get("schema_version") != 1:
         raise InvalidVaultError("Versão de schema inválida")
-    _check_document_bounds(manifest["document"])
     pos = 5 + manifest_size
     descriptors = manifest.get("attachments")
     if not isinstance(descriptors, list) or len(descriptors) > MAX_ATTACHMENTS:
         raise InvalidVaultError("Manifesto CPV1 inválido")
+    _validate_outer_descriptors(descriptors)
     attachments = _parse_attachments(raw, pos, descriptors)
+    validate_document_v1(manifest["document"], attachments)
+    try:
+        content_size = _content_size(manifest["document"], attachments)
+        _check_structure_capacity(len(raw), content_size)
+    except CapacityExceededError as exc:
+        raise InvalidVaultError("Capacidade do cofre excede o limite") from exc
     return VaultSnapshot(manifest["document"], attachments)
 
 
-def _check_document_bounds(document: dict):
-    """Limita nós e profundidade para conter estruturas JSON patológicas."""
-    pending = [(document, 0)]
-    nodes = 0
-    while pending:
-        value, depth = pending.pop()
-        nodes += 1
-        if nodes > 100_000 or depth > 64:
-            raise InvalidVaultError("Estrutura do documento excede os limites")
-        if isinstance(value, dict):
-            pending.extend((item, depth + 1) for item in value.values())
-        elif isinstance(value, list):
-            pending.extend((item, depth + 1) for item in value)
+def _validate_outer_descriptors(descriptors: list):
+    required = {"id", "name", "media_type", "size"}
+    for item in descriptors:
+        if not isinstance(item, dict) or set(item) != required:
+            raise InvalidVaultError("Descritor binário inválido")
+        if not all(isinstance(item[field], str) and item[field] for field in ("id", "name", "media_type")):
+            raise InvalidVaultError("Metadados binários inválidos")
+        if type(item["size"]) is not int or item["size"] < 0:
+            raise InvalidVaultError("Tamanho de anexo inválido")
 
 
 def _parse_attachments(raw: bytes, pos: int, descriptors: list) -> tuple[VaultAttachment, ...]:

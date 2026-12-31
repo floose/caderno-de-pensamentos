@@ -1,0 +1,61 @@
+# Caderno de Pensamentos 1.4
+
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+
+## Instalar no Mac
+
+O pacote 1.4 passou a suíte completa de 366 testes, os probes empacotados do cofre e do App Sandbox e o aceite manual em uma instalação local com dados sintéticos. O ZIP arm64 foi extraído e conferido.
+
+1. Na raiz do projeto, localize `build/v1.4/Caderno-1.4-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
+3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
+
+O aplicativo usa assinatura local ad hoc e App Sandbox. A assinatura ad hoc serve para uso local. A Apple não notarizou este pacote. Se o macOS bloquear a execução, confira a origem e a assinatura antes de prosseguir.
+
+## Como a criptografia protege as bases
+
+Cada base é um arquivo CPV1 cifrado. A senha, normalizada em Unicode, deriva uma chave com Argon2id v1.3, salt aleatório de 16 bytes, 256 MiB de memória e três passagens. O aplicativo não grava a senha nem a chave no disco.
+
+O conteúdo, incluindo imagens anexadas, é cifrado em blocos autenticados por XChaCha20-Poly1305 secretstream. Ao abrir, o Caderno verifica a autenticação e a sequência completa até o marcador final antes de disponibilizar a base. Uma senha incorreta ou alterações no arquivo impedem a abertura. Backups mantêm uma cópia cifrada byte a byte e usam a senha vigente quando foram criados.
+
+A proteção cobre dados armazenados. Enquanto uma base está aberta, o conteúdo é usado na memória do processo. O formato não impede apagar arquivos ou restaurar uma cópia antiga válida. Fechar a base libera as referências internas, mas não garante sobrescrita física da memória.
+
+## Usar o Caderno
+
+**Criar base** e **Escolher base** começam em Documentos. Ao iniciar, o Caderno procura a última base. Para bases externas ao container, escolha outra vez a pasta que contém o arquivo e informe a senha. A permissão vale para a pasta selecionada e suas subpastas. Ao anexar uma imagem, selecione o arquivo individualmente.
+
+Use **⌘N** para criar uma nota e **⌘S** para salvar. **⌘J** leva o foco ao texto; **⌘F** foca a busca de notas; **⌘K** abre a busca rápida de coleções. No corpo, **⌘B** alterna o negrito e **⌘I** alterna o itálico em Markdown. **⌃⌘E** (Control + Command + E) expande ou restaura a escrita. **Escape** sai da escrita expandida. A contagem de palavras acompanha o rascunho. Clique numa miniatura de imagem anexada para abri-la em uma janela ampliada. Use **Renomear** ao lado da imagem; o Caderno preserva sua extensão e só grava o novo nome ao salvar a nota. Remover uma imagem pede confirmação. No calendário, o número vermelho ao lado do dia indica quantas notas foram criadas naquela data.
+
+Clique numa coleção da barra lateral para filtrar a lista de notas; clique novamente nela para limpar esse filtro. Os filtros de busca, hashtag, favorita e calendário continuam combináveis. Controles ativos mostram o cursor de mão; itens desativados mantêm a seta.
+
+Copie uma imagem no macOS e use **Colar imagem** ou **⌘V** no corpo da nota. A colagem de texto continua normal; uma imagem copiada aparece como anexo em rascunho até salvar a nota.
+
+**Exportar nota** cria um arquivo Markdown na pasta da base, com o conteúdo atual do editor. O aplicativo pede confirmação e nunca substitui um arquivo existente. O `.md` fica fora da proteção do cofre; guarde-o em uma localização apropriada.
+
+Exporte um backup para outra localização e teste a restauração em um destino novo. Guarde a senha correspondente a cada cópia. A senha é necessária para recuperar o conteúdo. Evite editar a mesma base em duas versões do aplicativo.
+
+## Testar e empacotar
+
+Na raiz do projeto, com Python 3.13, Tkinter e ferramentas de desenvolvimento do macOS disponíveis, prepare o ambiente:
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra
+```
+
+Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os modos `--sessao` e `--integrado` executam os ensaios automáticos da interface. O roteiro para cada controle é exibido no Terminal.
+
+Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
+
+```sh
+export CADERNO_BUILD_DIR=build/v1.4
+scripts/build_macos_app.command
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4-arm64.zip"
+```
+
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+
+## Referências
+
+O [plano do projeto](Plano_do_projeto.md) registra os critérios pendentes para uso com dados pessoais. A [decisão de arquitetura](Decisao_de_arquitetura_cofre.md) descreve o formato CPV1 e seus limites. A [memória do projeto](MEMORIA_DO_PROJETO.md) reúne o estado da entrega e a retomada do trabalho.
