@@ -6,3 +6,4 @@ build/
 dist/
 tests/fixtures/imagens/**
 !tests/fixtures/imagens/.gitkeep
+temp/
