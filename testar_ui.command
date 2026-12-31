@@ -31,9 +31,9 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.3}"
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.3 scripts/build_macos_app.command --build-only.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
@@ -122,7 +122,7 @@ fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
 printf 'Passe o mouse sobre Criar base e Escolher base. Os controles ativos devem mostrar a mão do macOS e realçar suavemente; os desativados ficam com a seta. Novo texto deve ficar neutro até abrir a base. Confira a mão sobre a contagem vermelha clicável do calendário. No corpo da nota, confira o cursor de texto em I.\n'
-printf 'Entrada: confira Versão 1.3 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções; ⌘K deve aparecer como atalho de busca rápida de coleções.\n'
+printf 'Entrada: confira Versão 1.4 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções; ⌘K deve aparecer como atalho de busca rápida de coleções.\n'
 printf 'Coleções: com notas em ao menos duas coleções, clique em cada nome e confira que a lista mostra somente aquela coleção, que a ativa fica realçada e que o contador de filtros acompanha. Clique de novo nela para limpar só esse filtro. Combine com busca, hashtags, favoritas e calendário. O rascunho aberto deve continuar intacto. A mão do macOS deve aparecer sobre coleções e botões ativos; confira também na miniatura que abre a imagem.\n'
 printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o dia e a contagem na mesma linha (ex.: 15 · 2). Clique no 2 vermelho para filtrar.\n'
 printf 'Confira o novo ícone de perfil de rosto no canto superior esquerdo: o fundo transparente deve deixar a cor da barra lateral aparecer, sem retângulo branco. A barra lateral deve mostrar Novo texto, Coleções e os controles da base, sem Recentes, Favoritos ou Configurações. Os favoritos continuam disponíveis no editor e no filtro; a ordenação por data continua em Ordenar. No .app reconstruído, confira também o ícone do Dock.\n'
