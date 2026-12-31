@@ -12,6 +12,14 @@ O pacote 1.4 passou a suíte completa de 366 testes, os probes empacotados do co
 
 O aplicativo usa assinatura local ad hoc e App Sandbox. A assinatura ad hoc serve para uso local. A Apple não notarizou este pacote. Se o macOS bloquear a execução, confira a origem e a assinatura antes de prosseguir.
 
+## Como a criptografia protege as bases
+
+Cada base é um arquivo CPV1 cifrado. A senha, normalizada em Unicode, deriva uma chave com Argon2id v1.3, salt aleatório de 16 bytes, 256 MiB de memória e três passagens. O aplicativo não grava a senha nem a chave no disco.
+
+O conteúdo, incluindo imagens anexadas, é cifrado em blocos autenticados por XChaCha20-Poly1305 secretstream. Ao abrir, o Caderno verifica a autenticação e a sequência completa até o marcador final antes de disponibilizar a base. Uma senha incorreta ou alterações no arquivo impedem a abertura. Backups mantêm uma cópia cifrada byte a byte e usam a senha vigente quando foram criados.
+
+A proteção cobre dados armazenados. Enquanto uma base está aberta, o conteúdo é usado na memória do processo. O formato não impede apagar arquivos ou restaurar uma cópia antiga válida. Fechar a base libera as referências internas, mas não garante sobrescrita física da memória.
+
 ## Usar o Caderno
 
 **Criar base** e **Escolher base** começam em Documentos. Ao iniciar, o Caderno procura a última base. Para bases externas ao container, escolha outra vez a pasta que contém o arquivo e informe a senha. A permissão vale para a pasta selecionada e suas subpastas. Ao anexar uma imagem, selecione o arquivo individualmente.
