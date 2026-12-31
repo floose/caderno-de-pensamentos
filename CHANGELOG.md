@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.4.3 — escrita contínua e refinamento visual
+
+A numeração passa da 1.4.1 para a 1.4.3: a 1.4.2 existiu só como etapa de desenvolvimento e não teve commit nem pacote.
+
+### Escrita
+
+- **⌃⌘L** alterna o Modo Carta; fora da escrita expandida, expande já em Carta. Criar uma nota mantém o modo atual.
+- Salvar atualiza a nota sem reconstruir o editor: modo expandido, Modo Carta, prévia, cursor, seleção, rolagem e histórico de desfazer são preservados.
+
+### Melhorias estéticas
+
+- **Entrada:** saem os contadores, sempre zerados sem uma base, e também busca, filtros, calendário e ordenação. Escolher base e Criar base ficam lado a lado, com a mesma largura, no centro do painel. Um texto abaixo explica por que o Caderno pede uma pasta.
+- **Marca e topo:** a barra lateral diz "de pensamentos", como o nome do aplicativo. O texto fixo "Seu espaço / Todos os textos" foi retirado.
+- **Respiro:** título, hashtags, corpo, prévia e lista de notas têm margem interna. No modo expandido, os controles se afastam das bordas da janela, e a folha Carta tem margem no topo e na base.
+- **Imagens:** sem anexos, a área ocupa uma linha. Com anexos, a lista rolável tem até 60 px, para dar prioridade ao texto.
+- **Lista de notas:** títulos longos terminam com reticências.
+- **Alinhamento:** espaçamento uniforme entre os botões; as margens da janela diminuem para o conteúdo caber na largura mínima sem cortes.
+- **Estados:** nota nova mostra "Nota ainda não salva" no lugar das datas; botões habilitados depois de abrir uma base deixam de ficar com o texto apagado.
+
+### Correções
+
+- Salvar, Descartar e Excluir ficam visíveis na janela mínima e em Visualizar; antes podiam sumir.
+- ⌘Z logo após abrir uma nota não apaga mais o texto carregado.
+- Ao sair da escrita expandida, o bloco de imagens volta à posição correta, abaixo dos metadados.
+
+### Entrega
+
+- O formato CPV1 não mudou; as bases existentes continuam compatíveis.
+- Suíte completa da fonte: 376 testes aprovados. Montagem e provas do pacote 1.4.3 pendentes.
+
 ## 1.4.1 — editor em Modo Carta e ações de coleção
 
 - No modo Expandir escrita, **Modo Carta** centraliza uma folha de largura fixa, com área de texto inspirada na largura do Word em zoom de 100%; **Largura ampla** restaura o campo fluido.

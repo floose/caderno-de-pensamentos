@@ -10,6 +10,14 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
+## Candidata 1.4.3 · 2026-12-31
+
+- Reúne o trabalho desenvolvido como 1.4.2, número que não teve commit nem pacote. Funcionalidades, melhorias estéticas e correções no [CHANGELOG](CHANGELOG.md). Cofre e CPV1 intactos.
+- `save_entry` atualiza o editor no lugar por `_sync_saved_editor`; não voltar a chamar `refresh_notes` ao salvar, pois isso destrói cursor, desfazer e modo de escrita. `refresh_notes` continua valendo para troca, criação, descarte e exclusão de nota.
+- No editor, as ações são empacotadas antes do corpo para continuarem visíveis na janela mínima. O ensaio `--integrado` confere isso e o salvamento em Modo Carta.
+- Suíte completa da fonte: 376 testes aprovados. Montagem e provas do pacote 1.4.3 pendentes.
+- Inspeção do cofre (somente leitura): nenhum defeito encontrado no núcleo criptográfico; um leitor em C, escrito pela especificação, abriu um cofre sintético. Pendências para uma próxima versão, sem mudar o formato: criar base ou backup em exFAT falha porque a publicação usa hard link; falta de memória e erro de E/S durante a abertura viram "senha incorreta"; erros como `AuthenticationError` não são exportados por `caderno.vault`; falta um cofre de referência fixo nos testes.
+
 ## Candidata 1.4.1 · 2026-12-31
 
 - Pacote arm64: `build/v1.4.1/Caderno-1.4.1-arm64.zip`; roteiro de aceite: `build/v1.4.1/Validar-no-Mac.txt`.
@@ -65,8 +73,8 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 
 ## Git e organização
 
-- Branch ativa `main`. Os commits locais `038c901`, `0fcd138` e `3472e9d` estão incluídos na preparação da v1.4.1 e aguardam push.
-- A build fica em `build/v1.4.1/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
+- Branch ativa `main`. Os commits locais desde a preparação da v1.4.1, incluindo a v1.4.3, aguardam push.
+- A build atual fica em `build/v1.4.3/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
 
@@ -91,7 +99,7 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 ## Retomada
 
-1. Conferir branch e estado do Git. O ZIP 1.4.1 está em `build/v1.4.1/Caderno-1.4.1-arm64.zip`; usar `build/v1.4.1/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
+1. Conferir branch e estado do Git. O ZIP 1.4.3 está em `build/v1.4.3/Caderno-1.4.3-arm64.zip`; usar `build/v1.4.3/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
 3. Na v1.4.1, suíte completa passou com 370 testes; build-only, assinatura, arquitetura arm64, ZIP e probes empacotados do cofre passaram. O probe gráfico do App Sandbox também passou, iniciado fora de outro sandbox. O aceite manual da cópia instalada está pendente.
-4. Commits locais da v1.4.1 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
+4. Commits locais da v1.4.1 e da v1.4.3 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.

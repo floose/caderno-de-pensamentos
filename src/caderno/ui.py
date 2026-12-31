@@ -4,7 +4,7 @@ import unicodedata
 import tkinter as tk
 import calendar as month_calendar
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from tkinter import filedialog, font
 from typing import Literal
@@ -41,10 +41,19 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.4.3"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
+LETTER_MODE_SHORTCUT_LABEL = "⌃⌘L"
+UNSAVED_NOTE_DATES_LABEL = "Nota ainda não salva"
+BASE_FOLDER_NOTE = (
+    "Por que o Caderno pede uma pasta?",
+    "O macOS só permite que o Caderno acesse as pastas que você autorizar. "
+    "Ao criar ou escolher uma base, selecione a pasta onde ela fica ou ficará guardada. "
+    "A permissão vale para essa pasta e suas subpastas, e pode ser pedida de novo "
+    "ao reabrir o aplicativo.",
+)
 WORD_PATTERN = re.compile(r"[^\W_]+(?:[-'’‑][^\W_]+)*")
 APP_ICON_PATH = Path(__file__).with_name("assets") / "icon.png"
 SORT_OPTIONS = (
@@ -73,6 +82,20 @@ def word_count_label(body: str) -> str:
     """Conta palavras e números do corpo Markdown, preservando hífens e apóstrofos internos."""
     count = sum(1 for _ in WORD_PATTERN.finditer(unicodedata.normalize("NFC", body)))
     return "1 palavra" if count == 1 else f"{count} palavras"
+
+
+def ellipsize(text: str, max_width: int, measure) -> str:
+    """Encurta `text` com reticências para caber em `max_width`, segundo `measure`."""
+    if measure(text) <= max_width:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if measure(text[:middle].rstrip() + "…") <= max_width:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low].rstrip() + "…"
 
 
 def local_created_date(entry: dict) -> date:
@@ -116,8 +139,9 @@ class UILayout:
     state_description_wrap: int
     state_description_padding: tuple
     state_action_padding: int
+    state_note_padding: tuple
     welcome_title_padding: tuple
-    summary_vertical_padding: tuple
+    welcome_bottom_padding: int
     password_dialog_size: tuple
     password_dialog_padding: int
     password_prompt_wrap: int
@@ -136,9 +160,15 @@ class UILayout:
     unsaved_dialog_padding: int
     notes_list_width: int
     notes_list_gap: int
+    list_inner_padding: int
+    field_inner_padding: int
+    editor_text_padding: tuple
+    attachment_list_max_height: int
+    focus_padding: tuple
     focus_editor_horizontal_margin: int
     focus_letter_page_width: int
     focus_letter_page_padding: int
+    focus_letter_page_vertical_padding: int
 
 
 @dataclass(frozen=True)
@@ -183,7 +213,6 @@ class UITheme:
     font_icon: tuple
     font_title: tuple
     font_heading: tuple
-    font_summary: tuple
     font_mono_small: tuple
     layout: UILayout
 
@@ -229,18 +258,18 @@ THEME = UITheme(
     font_section=("Georgia", 16, "bold"), font_collection_add=("Arial", 18, "bold"),
     font_brand_subtitle=("Georgia", 11, "italic"), font_icon=("Georgia", 22),
     font_title=("Georgia", 34), font_heading=("Georgia", 22),
-    font_summary=("Georgia", 18), font_mono_small=("Courier New", 10),
+    font_mono_small=("Courier New", 10),
     layout=UILayout(
         window_size=(1180, 760), minimum_window_size=(1000, 620),
         sidebar_width=250, sidebar_padding_x=18, sidebar_padding_y=24, brand_icon_size=48,
-        main_horizontal_padding=48, main_vertical_padding=24,
-        topbar_vertical_padding=12, state_horizontal_padding=20,
-        state_vertical_padding=34, button_horizontal_padding=12,
+        main_horizontal_padding=24, main_vertical_padding=20,
+        topbar_vertical_padding=12, state_horizontal_padding=16,
+        state_vertical_padding=20, button_horizontal_padding=12,
         highlight_thickness=1, button_vertical_padding=9,
         search_gap=12, search_vertical_padding=10, search_bottom_padding=18,
         state_description_wrap=480,
-        state_description_padding=(7, 15), state_action_padding=3,
-        welcome_title_padding=(9, 4), summary_vertical_padding=(27, 23),
+        state_description_padding=(7, 15), state_action_padding=5,
+        state_note_padding=(22, 4), welcome_title_padding=(9, 4), welcome_bottom_padding=24,
         password_dialog_size=(480, 300), password_dialog_padding=24,
         password_prompt_wrap=380,
         alert_dialog_size=(460, 220), alert_dialog_padding=24,
@@ -250,9 +279,12 @@ THEME = UITheme(
         filter_dialog_size=(560, 560), filter_dialog_padding=22,
         calendar_dialog_size=(516, 476),
         unsaved_dialog_size=(520, 220), unsaved_dialog_padding=24,
-        notes_list_width=190, notes_list_gap=18,
+        notes_list_width=190, notes_list_gap=18, list_inner_padding=5,
+        field_inner_padding=6, editor_text_padding=(12, 10),
+        attachment_list_max_height=60, focus_padding=(24, 16),
         focus_editor_horizontal_margin=48,
         focus_letter_page_width=816, focus_letter_page_padding=96,
+        focus_letter_page_vertical_padding=48,
     ),
 )
 
@@ -1577,6 +1609,8 @@ class CadernoApp:
     """Coordena o ciclo de abertura e fechamento do cofre pela interface."""
 
     _attachment_dialog: ImagePreviewDialog | ConfirmationDialog | None = None
+    # A lista real substitui esta função por outra que mede e encurta o título.
+    _note_list_label = staticmethod(str)
 
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -1608,6 +1642,7 @@ class CadernoApp:
         root.bind("<Command-f>", self._focus_search_shortcut)
         root.bind("<Command-k>", self._collection_switcher_shortcut)
         root.bind("<Control-Command-e>", self._toggle_note_focus_shortcut)
+        root.bind("<Control-Command-l>", self._letter_mode_shortcut)
         configure_fonts()
         shell = tk.Frame(root, bg=THEME.paper)
         shell.pack(fill="both", expand=True)
@@ -1800,7 +1835,7 @@ class CadernoApp:
             "letter_mode_button", "body_frame", "body_surface", "body_content",
             "body_scrollbar", "preview_scrollbar", "editor_actions",
             "delete_entry_button", "attachment_panel", "attachment_canvas",
-            "attachment_list", "attachment_window",
+            "attachment_list", "attachment_window", "attachment_label", "attachment_list_area",
         ):
             setattr(self, name, None)
         self.body_mode = "edit"
@@ -1818,17 +1853,18 @@ class CadernoApp:
             if button is not None:
                 _set_button_state(button, "disabled")
                 button.pack_forget()
-        self.search_area.pack(fill="x", before=self.state_area)
-        self.summary_area.pack(fill="x", before=self.search_area)
-        self.welcome_area.pack(fill="x", before=self.summary_area)
+        self.search_area.pack_forget()
+        self.welcome_area.pack(
+            fill="x", before=self.state_area, pady=(0, THEME.layout.welcome_bottom_padding),
+        )
         self._reset_search_for_locked_view()
         self.close_button.pack_forget()
-        self.update_summary(None)
         self.render_state(
             "Seu caderno começa com uma ideia.",
             "Abra ou crie uma base criptografada para começar.",
             ("Escolher base", self.choose, "primary"),
             ("Criar base", self.create, "primary"),
+            note=BASE_FOLDER_NOTE,
         )
         self._render_collection_list()
 
@@ -1845,7 +1881,6 @@ class CadernoApp:
                 _set_button_state(button, "normal")
                 button.pack(fill="x", padx=8, pady=padding)
         self.welcome_area.pack_forget()
-        self.summary_area.pack_forget()
         self.search_area.pack(fill="x", before=self.state_area)
         search_entry = getattr(self, "search_entry", None)
         if search_entry is not None:
@@ -1860,7 +1895,6 @@ class CadernoApp:
         if sort_button is not None:
             _set_button_state(sort_button, "normal")
         self.close_button.pack(fill="x", padx=8, pady=(8, 0))
-        self.update_summary(session.snapshot.document)
         self._render_collection_list()
         self.refresh_notes()
 
@@ -1874,6 +1908,7 @@ class CadernoApp:
         self._dismiss_attachment_dialog()
         was_focused = self.focus_mode
         if was_focused:
+            letter_mode = self.letter_mode
             self.exit_note_focus()
         for child in self.state_area.winfo_children():
             child.destroy()
@@ -1893,6 +1928,7 @@ class CadernoApp:
         entry = self._active_entry()
         self._render_note_editor(entry)
         if was_focused:
+            self.letter_mode = letter_mode
             self.enter_note_focus()
 
     def _reset_search_for_locked_view(self):
@@ -2113,7 +2149,7 @@ class CadernoApp:
         self.note_list.delete(0, "end")
         self.note_entry_ids = [entry["id"] for entry in entries]
         for entry in entries:
-            self.note_list.insert("end", entry["title"])
+            self.note_list.insert("end", self._note_list_label(entry["title"]))
         has_filters = (
             self.search_query or self.collection_filter_id or self.tag_filter
             or self.favorites_only or getattr(self, "created_date_filter", None)
@@ -2158,7 +2194,6 @@ class CadernoApp:
             self._show_capacity_alert(error)
             return False
         except DurabilityUncertainError:
-            self.update_summary(self.session.snapshot.document)
             self._render_collection_list()
             self.refresh_notes()
             show_alert(self.root, "Gravação incerta", "A coleção está visível na base; confira o arquivo antes de fechar.")
@@ -2166,7 +2201,6 @@ class CadernoApp:
         except Exception:
             show_alert(self.root, "Não foi possível criar", "A coleção não foi salva. A base pode ter mudado ou estar indisponível.")
             return False
-        self.update_summary(self.session.snapshot.document)
         self._render_collection_list()
         self.refresh_notes()
         return True
@@ -2331,15 +2365,22 @@ class CadernoApp:
         listbox = tk.Listbox(
             parent, bg=THEME.panel, fg=THEME.ink, selectbackground=THEME.selected_navigation_background,
             selectforeground=THEME.selected_navigation_foreground, font=THEME.font_body,
-            relief="flat", highlightbackground=THEME.field_border,
+            relief="flat", borderwidth=THEME.layout.list_inner_padding,
+            highlightbackground=THEME.field_border,
             highlightcolor=THEME.green, highlightthickness=THEME.layout.highlight_thickness,
         )
         scrollbar = tk.Scrollbar(parent, orient="vertical", command=listbox.yview)
         listbox.configure(yscrollcommand=scrollbar.set)
-        listbox.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
+        listbox.pack(side="left", fill="both", expand=True)
         listbox.bind("<<ListboxSelect>>", self._select_list_entry)
         self.note_list = listbox
+        measure = font.Font(root=self.root, font=THEME.font_body).measure
+        inner_border = THEME.layout.list_inner_padding + THEME.layout.highlight_thickness
+        title_width = (
+            THEME.layout.notes_list_width - scrollbar.winfo_reqwidth() - 2 * inner_border - 4
+        )
+        self._note_list_label = lambda title: ellipsize(title, title_width, measure)
         self._populate_note_list()
 
     def _render_note_editor(self, entry):
@@ -2351,27 +2392,32 @@ class CadernoApp:
         self._render_metadata_fields()
         self._initialize_editor_attachments(entry)
         self._render_attachment_panel()
-        self._render_body_field(body)
+        # O pack reserva espaço por ordem: as ações vêm antes do corpo, que cede altura.
         self._render_editor_actions()
+        self._render_body_field(body)
 
     def _initialize_editor_metadata(self, entry):
-        document = self.session.snapshot.document
-        self.collection_options = self._collection_options(document)
-        self.collection_id_by_label = {
-            label: identifier for identifier, label in self.collection_options
-        }
         collection_id = entry["collection_id"] if entry else getattr(
             self, "new_entry_collection_id", None,
-        ) or self.collection_options[0][0]
-        selected_label = next(
-            (label for ident, label in self.collection_options if ident == collection_id),
-            self.collection_options[0][1],
         )
-        self.collection_choice = tk.StringVar(self.editor_panel, value=selected_label)
-        self.saved_collection_id = collection_id
+        self.collection_choice = tk.StringVar(self.editor_panel)
+        self.saved_collection_id = self._load_collection_options(collection_id)
         self.saved_tags = list(entry["tags"]) if entry else []
         self.favorite_choice = bool(entry["favorite"]) if entry else False
         self.saved_favorite = self.favorite_choice
+
+    def _load_collection_options(self, collection_id):
+        """Recarrega as opções, seleciona a coleção pedida e devolve seu ID."""
+        self.collection_options = self._collection_options(self.session.snapshot.document)
+        self.collection_id_by_label = {
+            label: identifier for identifier, label in self.collection_options
+        }
+        collection_id = collection_id or self.collection_options[0][0]
+        self.collection_choice.set(next(
+            (label for ident, label in self.collection_options if ident == collection_id),
+            self.collection_options[0][1],
+        ))
+        return collection_id
 
     def _render_title_field(self, title, entry):
         header = tk.Frame(self.editor_panel, bg=THEME.state_panel)
@@ -2391,20 +2437,20 @@ class CadernoApp:
             command=self.export_note_markdown,
         )
         self.export_note_button.pack(side="right", padx=(0, 8))
-        self.title_dates = None
-        if entry is not None:
-            self.title_dates = tk.Label(
-                self.editor_panel, text=self._format_note_dates(entry),
-                bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
-            )
-            self.title_dates.pack(anchor="w", pady=(0, 8))
+        dates = self._format_note_dates(entry) if entry else UNSAVED_NOTE_DATES_LABEL
+        self.title_dates = tk.Label(
+            self.editor_panel, text=dates,
+            bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
+        )
+        self.title_dates.pack(anchor="w", pady=(0, 8))
         self.title_entry = tk.Entry(
             self.editor_panel, bg=THEME.panel, fg=THEME.ink,
             insertbackground=THEME.green, font=THEME.font_heading,
-            relief="flat", highlightthickness=THEME.layout.highlight_thickness,
+            relief="flat", borderwidth=THEME.layout.field_inner_padding,
+            highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.field_border, highlightcolor=THEME.green,
         )
-        self.title_entry.pack(fill="x", pady=(0, 12), ipady=7)
+        self.title_entry.pack(fill="x", pady=(0, 12))
         self.title_entry.insert(0, title)
 
     def _favorite_button_text(self):
@@ -2471,12 +2517,12 @@ class CadernoApp:
         ).pack(anchor="w", pady=(0, 4))
         self.tags_entry = tk.Entry(
             tags_column, bg=THEME.panel, fg=THEME.ink, insertbackground=THEME.green,
-            font=THEME.font_body, relief="flat",
+            font=THEME.font_body, relief="flat", borderwidth=THEME.layout.field_inner_padding,
             highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.field_border, highlightcolor=THEME.green,
         )
-        self.tags_entry.pack(fill="x", ipady=4)
-        self.tags_entry.insert(0, ", ".join(f"#{tag}" for tag in self.saved_tags))
+        self.tags_entry.pack(fill="x")
+        self.tags_entry.insert(0, self._tags_text(self.saved_tags))
         self.editor_metadata_ready = True
 
     def _render_body_field(self, body):
@@ -2492,7 +2538,7 @@ class CadernoApp:
             self.body_header, "Visualizar", "secondary", pady=5,
             command=self.toggle_body_preview,
         )
-        self.body_mode_button.pack(side="right", padx=(0, 8))
+        self.body_mode_button.pack(side="right", padx=(8, 0))
         self.focus_button = make_button(
             self.body_header, f"Expandir escrita  {NOTE_FOCUS_SHORTCUT_LABEL}",
             "secondary", pady=5,
@@ -2500,9 +2546,34 @@ class CadernoApp:
         )
         self.focus_button.pack(side="right")
         self.letter_mode_button = make_button(
-            self.body_header, "Modo Carta", "secondary", pady=5,
+            self.body_header, self._letter_mode_button_text(), "secondary", pady=5,
             command=self.toggle_letter_mode,
         )
+        self._render_body_surface()
+        self.body_editor = tk.Text(
+            self.body_content, bg=THEME.panel, fg=THEME.ink,
+            insertbackground=THEME.green, font=THEME.font_text, height=8,
+            wrap="word", undo=True, relief="flat",
+            padx=THEME.layout.editor_text_padding[0], pady=THEME.layout.editor_text_padding[1],
+            highlightthickness=THEME.layout.highlight_thickness,
+            highlightbackground=THEME.field_border, highlightcolor=THEME.green,
+        )
+        self.body_scrollbar = tk.Scrollbar(
+            self.body_content, orient="vertical", command=self.body_editor.yview,
+        )
+        self.body_editor.pack(side="left", fill="both", expand=True)
+        self.body_scrollbar.pack(side="right", fill="y")
+        self.body_editor.configure(yscrollcommand=self.body_scrollbar.set)
+        self.body_editor.insert("1.0", body)
+        # Sem isto, desfazer logo após abrir a nota apagaria o texto carregado.
+        self.body_editor.edit_reset()
+        self._attach_word_count(body)
+        self.body_preview = None
+        self.preview_scrollbar = None
+        self._bind_editor_shortcuts()
+
+    def _render_body_surface(self):
+        """Monta fundo, folha e conteúdo que o Modo Carta redimensiona."""
         body_frame = tk.Frame(self.editor_panel, bg=THEME.state_panel)
         body_frame.pack(fill="both", expand=True)
         self.body_frame = body_frame
@@ -2512,28 +2583,14 @@ class CadernoApp:
         body_content = tk.Frame(body_surface, bg=THEME.panel)
         body_content.pack(fill="both", expand=True)
         self.body_content = body_content
-        self.body_editor = tk.Text(
-            body_content, bg=THEME.panel, fg=THEME.ink,
-            insertbackground=THEME.green, font=THEME.font_text, height=8,
-            wrap="word", undo=True, relief="flat",
-            highlightthickness=THEME.layout.highlight_thickness,
-            highlightbackground=THEME.field_border, highlightcolor=THEME.green,
-        )
-        self.body_scrollbar = tk.Scrollbar(
-            body_content, orient="vertical", command=self.body_editor.yview,
-        )
-        self.body_editor.pack(side="left", fill="both", expand=True)
-        self.body_scrollbar.pack(side="right", fill="y")
-        self.body_editor.configure(yscrollcommand=self.body_scrollbar.set)
-        self.body_editor.insert("1.0", body)
-        self._attach_word_count(body)
+
+    def _bind_editor_shortcuts(self):
+        """Liga ênfase, colagem, salvar e Escape aos campos da nota."""
         self.body_editor.bind("<Command-b>", lambda _event: self._toggle_emphasis("**"))
         self.body_editor.bind("<Command-i>", lambda _event: self._toggle_emphasis("*"))
         self.body_editor.bind("<Command-v>", self._paste_clipboard_image)
         self.body_editor.bind("<Control-v>", self._paste_clipboard_image)
         self.body_editor.bind("<KP_Enter>", self._insert_note_newline)
-        self.body_preview = None
-        self.preview_scrollbar = None
         for widget in (
             self.title_entry, self.tags_entry, self.collection_selector,
             self.favorite_button, self.export_note_button, self.body_editor,
@@ -2585,10 +2642,10 @@ class CadernoApp:
         self.attachment_panel = panel
         header = tk.Frame(panel, bg=THEME.state_panel)
         header.pack(fill="x")
-        tk.Label(
-            header, text="Imagens · clique para ampliar", bg=THEME.state_panel,
-            fg=THEME.ink, font=THEME.font_label,
-        ).pack(side="left")
+        self.attachment_label = tk.Label(
+            header, bg=THEME.state_panel, fg=THEME.ink, font=THEME.font_label,
+        )
+        self.attachment_label.pack(side="left")
         make_button(
             header, "Adicionar imagem…", "secondary", pady=4,
             command=self.add_image_attachment,
@@ -2597,10 +2654,16 @@ class CadernoApp:
             header, "Colar imagem", "secondary", pady=4,
             command=self.add_clipboard_image,
         ).pack(side="right", padx=(0, 8))
+        self._render_attachment_list_area(panel)
+        self.attachment_photo_refs = []
+        self._refresh_attachment_list()
+
+    def _render_attachment_list_area(self, panel):
+        """Monta a lista rolável, visível apenas quando a nota tem imagens."""
         list_area = tk.Frame(panel, bg=THEME.state_panel)
-        list_area.pack(fill="x", pady=(4, 0))
+        self.attachment_list_area = list_area
         self.attachment_canvas = tk.Canvas(
-            list_area, height=104, bg=THEME.state_panel, relief="flat",
+            list_area, height=THEME.layout.attachment_list_max_height, bg=THEME.state_panel, relief="flat",
             highlightthickness=0,
         )
         scrollbar = tk.Scrollbar(
@@ -2613,8 +2676,9 @@ class CadernoApp:
         )
         self.attachment_list.bind(
             "<Configure>",
-            lambda _event: self.attachment_canvas.configure(
+            lambda event: self.attachment_canvas.configure(
                 scrollregion=self.attachment_canvas.bbox("all"),
+                height=min(event.height, THEME.layout.attachment_list_max_height),
             ),
         )
         self.attachment_canvas.bind(
@@ -2625,19 +2689,17 @@ class CadernoApp:
         )
         self.attachment_canvas.pack(side="left", fill="x", expand=True)
         scrollbar.pack(side="right", fill="y")
-        self.attachment_photo_refs = []
-        self._refresh_attachment_list()
 
     def _refresh_attachment_list(self):
         for child in self.attachment_list.winfo_children():
             child.destroy()
         self.attachment_photo_refs.clear()
         if not self.editor_attachments:
-            tk.Label(
-                self.attachment_list, text="Nenhuma imagem", bg=THEME.state_panel,
-                fg=THEME.muted, font=THEME.font_tiny,
-            ).pack(anchor="w")
+            self.attachment_label.configure(text="Nenhuma imagem", fg=THEME.muted)
+            self.attachment_list_area.pack_forget()
             return
+        self.attachment_label.configure(text="Clique para ampliar", fg=THEME.ink)
+        self.attachment_list_area.pack(fill="x", pady=(4, 0))
         from PIL import Image, ImageTk
         for attachment in self.editor_attachments:
             row = tk.Frame(self.attachment_list, bg=THEME.state_panel)
@@ -2850,7 +2912,8 @@ class CadernoApp:
             return
         self.body_preview = tk.Text(
             self.body_content, bg=THEME.panel, fg=THEME.ink,
-            font=THEME.font_text, wrap="word", relief="flat", state="disabled",
+            font=THEME.font_text, height=8, wrap="word", relief="flat", state="disabled",
+            padx=THEME.layout.editor_text_padding[0], pady=THEME.layout.editor_text_padding[1],
             highlightthickness=THEME.layout.highlight_thickness,
             highlightbackground=THEME.field_border,
         )
@@ -2895,7 +2958,7 @@ class CadernoApp:
 
     def _render_editor_actions(self):
         actions = tk.Frame(self.editor_panel, bg=THEME.state_panel)
-        actions.pack(fill="x", pady=(12, 0))
+        actions.pack(side="bottom", fill="x", pady=(12, 0))
         self.editor_actions = actions
         self.delete_entry_button = make_button(
             actions, "Excluir nota", "secondary", pady=8, command=self.delete_entry,
@@ -2974,28 +3037,42 @@ class CadernoApp:
             self.toggle_note_focus()
         return "break"
 
+    def _letter_mode_shortcut(self, _event=None):
+        """Alterna Carta no modo expandido; fora dele, expande já em Carta."""
+        if self.session is not None and getattr(self, "body_editor", None) is not None:
+            if self.focus_mode:
+                self.toggle_letter_mode()
+            else:
+                self.letter_mode = True
+                self.enter_note_focus()
+        return "break"
+
+    def _letter_mode_button_text(self):
+        label = "Largura ampla" if self.letter_mode else "Modo Carta"
+        return f"{label}  {LETTER_MODE_SHORTCUT_LABEL}"
+
     def enter_note_focus(self):
         """Oculta a navegação e metadados para ampliar a área de escrita."""
         if self.focus_mode:
             return
         hidden = [
-            self.sidebar, self.topbar, self.welcome_area, self.summary_area,
-            self.search_area, self.note_list_panel, self.title_header,
-            self.title_entry, self.metadata_panel, self.body_label,
+            self.sidebar, self.topbar, self.search_area, self.note_list_panel,
+            self.title_header, self.title_dates, self.title_entry,
+            self.metadata_panel, self.body_label,
         ]
-        if self.title_dates is not None:
-            hidden.insert(hidden.index(self.title_entry), self.title_dates)
         self._focus_pack_info = {}
         for widget in hidden:
             self._hide_packed_widget(widget, self._focus_restore_anchor(widget))
         self.content_panel.configure(padx=0, pady=0)
-        self.state_area.configure(padx=0, pady=0)
+        focus_padx, focus_pady = THEME.layout.focus_padding
+        self.state_area.configure(padx=focus_padx, pady=focus_pady)
         self._configure_focus_editor_layout(True)
         self._focus_escape_binding = self.root.bind(
             "<Escape>", self._exit_focus_shortcut, add="+",
         )
         self.focus_mode = True
         self.focus_button.configure(text=f"Voltar ao caderno  {NOTE_FOCUS_SHORTCUT_LABEL}")
+        self.letter_mode_button.configure(text=self._letter_mode_button_text())
         self.letter_mode_button.pack(side="right", padx=(0, 8))
         self.body_editor.focus_set()
 
@@ -3003,14 +3080,12 @@ class CadernoApp:
         anchors = {
             self.sidebar: self.main_panel,
             self.topbar: self.content_panel,
-            self.welcome_area: self.summary_area,
-            self.summary_area: self.search_area,
             self.search_area: self.state_area,
             self.note_list_panel: self.editor_panel,
-            self.title_header: self.title_dates or self.title_entry,
+            self.title_header: self.title_dates,
             self.title_dates: self.title_entry,
             self.title_entry: self.metadata_panel,
-            self.metadata_panel: self.body_header,
+            self.metadata_panel: self.attachment_panel,
             self.body_label: self.focus_button,
         }
         return anchors[widget]
@@ -3042,7 +3117,6 @@ class CadernoApp:
         self._configure_focus_editor_layout(False)
         self.letter_mode = False
         self.letter_mode_button.pack_forget()
-        self.letter_mode_button.configure(text="Modo Carta")
         binding = getattr(self, "_focus_escape_binding", None)
         if binding:
             self.root.unbind("<Escape>", binding)
@@ -3054,11 +3128,8 @@ class CadernoApp:
         margin = THEME.layout.focus_editor_horizontal_margin if expanded else 0
         self.body_frame.pack_configure(padx=margin)
         letter_mode = expanded and self.letter_mode
-        background = THEME.state_panel if letter_mode else (
-            THEME.panel if expanded else THEME.state_panel
-        )
-        self.editor_panel.configure(bg=background)
-        self.body_frame.configure(bg=THEME.paper if letter_mode else background)
+        wide_background = THEME.panel if expanded else THEME.state_panel
+        self.body_frame.configure(bg=THEME.paper if letter_mode else wide_background)
         self.body_surface.pack_forget()
         if letter_mode:
             self.body_surface.configure(
@@ -3067,12 +3138,15 @@ class CadernoApp:
             )
             self.body_surface.pack_propagate(False)
             self.body_surface.pack(fill="y", expand=True)
-            self.body_content.configure(padx=THEME.layout.focus_letter_page_padding)
+            self.body_content.configure(
+                padx=THEME.layout.focus_letter_page_padding,
+                pady=THEME.layout.focus_letter_page_vertical_padding,
+            )
         else:
             self.body_surface.configure(bg=THEME.panel, width=1, padx=0)
             self.body_surface.pack_propagate(True)
             self.body_surface.pack(fill="both", expand=True)
-            self.body_content.configure(padx=0)
+            self.body_content.configure(padx=0, pady=0)
         border = 0 if expanded else THEME.layout.highlight_thickness
         self.body_editor.configure(highlightthickness=border)
 
@@ -3083,7 +3157,7 @@ class CadernoApp:
         self.letter_mode = not self.letter_mode
         self._configure_focus_editor_layout(True)
         self.letter_mode_button.configure(
-            text="Largura ampla" if self.letter_mode else "Modo Carta",
+            text=self._letter_mode_button_text(),
         )
 
     def _toggle_emphasis(self, marker):
@@ -3433,42 +3507,71 @@ class CadernoApp:
         favorite_button = getattr(self, "favorite_button", None)
         if favorite_button is not None:
             favorite_button.configure(text=self._favorite_button_text())
-        self.update_summary(self.session.snapshot.document)
-        self.refresh_notes()
+        self._sync_saved_editor(entry)
 
-    def update_summary(self, document):
-        """Atualiza os contadores visíveis para corresponderem à base ativa."""
-        if document is None:
-            counts = (0, 0, 0)
-        else:
-            entries = document["entries"]
-            today = datetime.now(timezone.utc).date()
-            week_start = today - timedelta(days=today.weekday())
-            recent = sum(
-                week_start <= datetime.fromisoformat(item["created_at"].replace("Z", "+00:00")).date() <= today
-                for item in entries
-            )
-            counts = (len(entries), len(document["collections"]), recent)
-        for label, value in zip(self.summary_values, counts):
-            label.configure(text=str(value))
+    def _sync_saved_editor(self, entry):
+        """Reflete a nota salva sem recriar widgets.
 
-    def render_state(self, title: str, description: str, *actions):
+        Corpo, cursor, rolagem, desfazer, prévia e modos de escrita ficam intactos.
+        """
+        self._replace_field_text(self.title_entry, entry["title"])
+        self._replace_field_text(self.tags_entry, self._tags_text(entry["tags"]))
+        self.title_dates.configure(text=self._format_note_dates(entry))
+        _set_button_state(self.delete_entry_button, "normal")
+        # Salvar em uma base sem coleções cria "Geral"; as opções precisam acompanhar.
+        self._load_collection_options(entry["collection_id"])
+        self.collection_selector.configure(text=self.collection_choice.get())
+        self._render_collection_list()
+        self._populate_note_list()
+
+    @staticmethod
+    def _replace_field_text(field, text: str):
+        """Troca o texto apenas se a normalização o mudou, preservando o cursor."""
+        if field.get() != text:
+            field.delete(0, "end")
+            field.insert(0, text)
+
+    @staticmethod
+    def _tags_text(tags) -> str:
+        return ", ".join(f"#{tag}" for tag in tags)
+
+    def render_state(self, title: str, description: str, *actions, note=None):
+        """Mostra um estado sem editor: texto, ações lado a lado e nota opcional."""
         for child in self.state_area.winfo_children():
             child.destroy()
+        panel = tk.Frame(self.state_area, bg=THEME.state_panel)
+        panel.pack(expand=True)
         tk.Label(
-            self.state_area, text=title, bg=THEME.state_panel,
+            panel, text=title, bg=THEME.state_panel,
             fg=THEME.state_title, font=THEME.font_heading,
         ).pack()
         tk.Label(
-            self.state_area, text=description, bg=THEME.state_panel, fg=THEME.muted,
-            font=THEME.font_label,
-            wraplength=THEME.layout.state_description_wrap,
+            panel, text=description, bg=THEME.state_panel, fg=THEME.muted,
+            font=THEME.font_label, wraplength=THEME.layout.state_description_wrap,
         ).pack(pady=THEME.layout.state_description_padding)
-        for label, callback, variant in actions:
+        row = tk.Frame(panel, bg=THEME.state_panel)
+        row.pack()
+        for column, (label, callback, variant) in enumerate(actions):
+            row.columnconfigure(column, weight=1, uniform="acoes")
             make_button(
-                self.state_area, label, variant,
+                row, label, variant,
                 pady=THEME.layout.button_vertical_padding, command=callback,
-            ).pack(pady=THEME.layout.state_action_padding)
+            ).grid(row=0, column=column, sticky="ew", padx=THEME.layout.state_action_padding)
+        if note is not None:
+            self._render_state_note(panel, *note)
+
+    @staticmethod
+    def _render_state_note(parent, heading: str, text: str):
+        """Explica abaixo das ações, com menos destaque, o que o usuário vai encontrar."""
+        tk.Label(
+            parent, text=heading, bg=THEME.state_panel, fg=THEME.state_title,
+            font=THEME.font_label + ("bold",),
+        ).pack(pady=THEME.layout.state_note_padding)
+        tk.Label(
+            parent, text=text, bg=THEME.state_panel, fg=THEME.muted,
+            font=THEME.font_label, justify="center",
+            wraplength=THEME.layout.state_description_wrap,
+        ).pack()
 
     def close_vault(self):
         """Fecha a sessão e descarta as referências mantidas pela interface."""
@@ -3651,7 +3754,7 @@ def build_brand(parent: tk.Widget) -> None:
     ).pack(anchor="w")
     tk.Label(
         text,
-        text="de conhecimento",
+        text="de pensamentos",
         bg=THEME.sidebar,
         fg=THEME.muted,
         font=THEME.font_brand_subtitle,
@@ -3731,13 +3834,6 @@ def build_topbar(parent: tk.Widget) -> tk.Frame:
     topbar.pack(fill="x")
     tk.Label(
         topbar,
-        text="Seu espaço   /   Todos os textos",
-        bg=THEME.paper,
-        fg=THEME.muted,
-        font=THEME.font_label,
-    ).pack(side="left")
-    tk.Label(
-        topbar,
         text=f"Versão {APP_VERSION}",
         bg=THEME.paper,
         fg=THEME.sage,
@@ -3756,9 +3852,6 @@ def build_library(parent: tk.Widget, app: CadernoApp) -> None:
     app.welcome_area = tk.Frame(content, bg=THEME.paper)
     app.welcome_area.pack(fill="x")
     build_welcome(app.welcome_area)
-    app.summary_area = tk.Frame(content, bg=THEME.paper)
-    app.summary_area.pack(fill="x")
-    build_summary(app.summary_area, app)
     app.search_area = tk.Frame(content, bg=THEME.paper)
     app.search_area.pack(fill="x")
     build_search(app.search_area, app)
@@ -3783,23 +3876,6 @@ def build_welcome(parent: tk.Widget) -> None:
         fg=THEME.muted,
         font=THEME.font_body,
     ).pack(anchor="w")
-
-
-def build_summary(parent: tk.Widget, app: CadernoApp) -> None:
-    summary = tk.Frame(parent, bg=THEME.paper)
-    summary.pack(fill="x", pady=THEME.layout.summary_vertical_padding)
-    app.summary_values = []
-    for value, label in (("0", "textos no caderno"), ("0", "coleções"), ("0", "adicionados esta semana")):
-        block = tk.Frame(summary, bg=THEME.paper)
-        block.pack(side="left", padx=(0, 38))
-        value_label = tk.Label(
-            block, text=value, bg=THEME.paper, fg=THEME.ink, font=THEME.font_summary
-        )
-        value_label.pack(anchor="w")
-        app.summary_values.append(value_label)
-        tk.Label(
-            block, text=label, bg=THEME.paper, fg=THEME.muted, font=THEME.font_tiny
-        ).pack(anchor="w")
 
 
 def build_search(parent: tk.Widget, app: CadernoApp) -> None:
@@ -3840,7 +3916,7 @@ def build_search(parent: tk.Widget, app: CadernoApp) -> None:
         row, "Calendário ▾", "secondary", pady=9,
         command=app.choose_calendar, state="disabled",
     )
-    app.sort_button.pack(side="right")
+    app.sort_button.pack(side="right", padx=(8, 0))
     app.calendar_button.pack(side="right", padx=(8, 0))
     app.filter_button.pack(side="right", padx=(8, 0))
 
@@ -3900,6 +3976,7 @@ def _set_button_state(button: tk.Button, state: str) -> None:
     button.configure(
         state=state,
         cursor=CLICKABLE_CURSOR if state == "normal" else "arrow",
+        fg=THEME.ink if state == "normal" else THEME.muted,
     )
 
 

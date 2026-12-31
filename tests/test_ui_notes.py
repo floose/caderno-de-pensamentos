@@ -276,7 +276,7 @@ def app_with_editor(session):
     app.body_editor = FakeBody()
     app.editor_attachments = []
     app.saved_editor_attachments = ()
-    app.update_summary = Mock()
+    app._sync_saved_editor = Mock()
     app.refresh_notes = Mock()
     app.show_locked = Mock()
     app._activate = ui.CadernoApp._activate.__get__(app)
@@ -531,7 +531,6 @@ def bind_real_locked_view(app):
     app.new_entry_button = Mock()
     app.collection_add_button = Mock()
     app.welcome_area = Mock()
-    app.summary_area = Mock()
     app.search_area = Mock()
     app.state_area = Mock()
     app.close_button = Mock()
@@ -540,7 +539,6 @@ def bind_real_locked_view(app):
     app.filter_button = Mock()
     app.sort_button = Mock()
     app.sort_mode = ui.DEFAULT_SORT_MODE
-    app.summary_values = []
     app.render_state = Mock()
     app.show_locked = ui.CadernoApp.show_locked.__get__(app)
 
@@ -1480,3 +1478,51 @@ def test_capacity_alert_distinguishes_useful_and_structure_budgets(monkeypatch, 
     assert "Esta tentativa não alterou o arquivo" in message
     assert app.body_editor.value == "Rascunho preservado"
     app.refresh_notes.assert_not_called()
+
+
+class EditableField(FakeEntry):
+    def __init__(self, value):
+        super().__init__(value)
+        self.replacements = 0
+
+    def delete(self, *_args):
+        self.value = ""
+
+    def insert(self, _index, value):
+        self.value = value
+        self.replacements += 1
+
+
+def test_saving_updates_the_open_editor_in_place_and_keeps_letter_mode(tmp_path):
+    session = create_vault(tmp_path / "synthetic-in-place.cpv", "synthetic-password", VaultSnapshot({
+        "schema_version": 1, "collections": [], "attachments": [], "entries": [],
+    }))
+    app = search_app()
+    app.root, app.session, app.active_entry_id = Mock(), session, None
+    app.saved_title = app.saved_body = ""
+    app.saved_collection_id, app.saved_tags = None, []
+    app.favorite_choice = app.saved_favorite = False
+    app.editor_metadata_ready = app.focus_mode = app.letter_mode = True
+    app.collection_choice = Mock(get=Mock(return_value="Geral"))
+    app.collection_id_by_label = {"Geral": None}
+    app.title_entry = EditableField("Título já limpo")
+    app.tags_entry = EditableField("ensaio,  #macOS")
+    app.body_editor = body = FakeBody("Corpo")
+    app.title_dates, app.delete_entry_button = Mock(), Mock()
+    app.collection_selector, app.refresh_notes = Mock(), Mock()
+    app._render_collection_list = Mock()
+
+    assert app.save_entry()
+
+    app.refresh_notes.assert_not_called()
+    assert app.focus_mode and app.letter_mode and app.body_editor is body
+    assert app.title_entry.replacements == 0
+    assert app.tags_entry.value == "#ensaio, #macOS"
+    assert "Modificada em" in app.title_dates.configure.call_args.kwargs["text"]
+    assert app.delete_entry_button.configure.call_args.kwargs["state"] == "normal"
+    assert app.note_list.items == ["Título já limpo"]
+    collection = session.snapshot.document["collections"][0]
+    assert app.collection_id_by_label == {"Geral": collection["id"]}
+    app._render_collection_list.assert_called_once_with()
+    assert not app._has_pending_changes()
+    session.close()

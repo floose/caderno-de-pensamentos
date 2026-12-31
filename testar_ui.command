@@ -31,9 +31,9 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4}"
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4.3}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4 scripts/build_macos_app.command --build-only.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4.3 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
@@ -122,7 +122,10 @@ fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
 printf 'Passe o mouse sobre Criar base e Escolher base. Os controles ativos devem mostrar a mão do macOS e realçar suavemente; os desativados ficam com a seta. Novo texto deve ficar neutro até abrir a base. Confira a mão sobre a contagem vermelha clicável do calendário. No corpo da nota, confira o cursor de texto em I.\n'
-printf 'Entrada: confira Versão 1.4 à direita, Seu arquivo pessoal destacado e a frase de abertura sem símbolo acima. O + deve ficar centralizado com Coleções; ⌘K deve aparecer como atalho de busca rápida de coleções.\n'
+printf 'Novidades da 1.4.3, entrada: confira Versão 1.4.3 à direita, Caderno de pensamentos na barra lateral e Seu arquivo pessoal destacado. Sem base aberta não deve haver contadores, busca, filtros nem calendário. Escolher base e Criar base ficam lado a lado, com a mesma largura; abaixo, o texto explica por que o Caderno pede uma pasta. Repita com a janela no menor tamanho.\\n'
+printf 'Novidades da 1.4.3, salvar: em uma nota longa, pressione ⌃⌘L (Control + Command + L); a escrita deve expandir já em Modo Carta. Role até o meio, selecione um trecho e pressione ⌘S: modo, folha, seleção, cursor e rolagem não devem mudar, e ⌘Z ainda deve desfazer a última edição. ⌃⌘L alterna Carta e Largura ampla. Repita em Largura ampla, em Visualizar e no editor normal. ⌘N em Modo Carta deve abrir a nota nova também em Carta. Ao sair, título, coleção, imagens e texto devem voltar nessa ordem.\\n'
+printf 'Novidades da 1.4.3, editor: na menor janela, Excluir nota, Descartar alterações e Salvar devem aparecer inteiros, inclusive em Visualizar e com uma imagem anexada. Sem imagens, a área mostra só Nenhuma imagem. Um título longo termina com reticências na lista. Abra uma nota e pressione ⌘Z sem editar: o texto não deve sumir.\\n'
+printf 'Coleções na barra lateral: o + deve ficar centralizado com Coleções; ⌘K deve aparecer como atalho de busca rápida de coleções.\n'
 printf 'Coleções: com notas em ao menos duas coleções, clique em cada nome e confira que a lista mostra somente aquela coleção, que a ativa fica realçada e que o contador de filtros acompanha. Clique de novo nela para limpar só esse filtro. Combine com busca, hashtags, favoritas e calendário. O rascunho aberto deve continuar intacto. A mão do macOS deve aparecer sobre coleções e botões ativos; confira também na miniatura que abre a imagem.\n'
 printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o dia e a contagem na mesma linha (ex.: 15 · 2). Clique no 2 vermelho para filtrar.\n'
 printf 'Confira o novo ícone de perfil de rosto no canto superior esquerdo: o fundo transparente deve deixar a cor da barra lateral aparecer, sem retângulo branco. A barra lateral deve mostrar Novo texto, Coleções e os controles da base, sem Recentes, Favoritos ou Configurações. Os favoritos continuam disponíveis no editor e no filtro; a ordenação por data continua em Ordenar. No .app reconstruído, confira também o ícone do Dock.\n'
@@ -135,7 +138,7 @@ printf 'Pasta de prova de symlinks: %s\n' "$PATH_PROBE_DIR"
 printf 'Ao abrir uma base sintética, digite a senha no campo e pressione Enter: deve ter o mesmo efeito do botão Abrir base. Repita com senha incorreta: o alerta de falha deve aparecer; feche-o e tente abrir a base novamente.\n'
 printf 'Na base aberta, busque termos de título, coleção, hashtag e conteúdo; a lista deve mostrar notas que contenham todos os termos. Escape limpa a busca; filtrar não deve apagar o rascunho aberto.\n'
 printf 'No editor, clique no seletor de coleção: o modal deve mostrar os nomes das coleções, nunca IDs. Escolha outra coleção, confira o nome no botão, salve e reabra a base para confirmar a persistência da mudança.\n'
-printf 'A janela não deve encolher abaixo da largura mínima. Com uma base aberta, a faixa de estatísticas deve desaparecer e a barra superior/espaçamentos devem ficar compactos, dando mais altura ao editor; ao fechar a base, as estatísticas voltam. No editor, o botão da coleção deve permanecer legível (nomes longos podem quebrar em linhas) e Salvar/Descartar devem ficar inteiros. Ao abrir uma nota salva, confira no topo as datas e horários de criação e última modificação; nota nova só mostra esses dados depois de salvar.\n'
+printf 'A janela não deve encolher abaixo da largura mínima. Com uma base aberta, a mensagem de boas-vindas dá lugar à busca e ao editor; ao fechar a base, a tela de entrada volta. No editor, o botão da coleção deve permanecer legível (nomes longos podem quebrar em linhas) e Salvar/Descartar devem ficar inteiros. Ao abrir uma nota salva, confira no topo as datas e horários de criação e última modificação; nota nova mostra Nota ainda não salva até ser gravada.\n'
 printf 'Execute ./testar_ui.command --sessao para testar a contagem, ⌘B, ⌘I, 100 ciclos de foco, troca de bases e reabertura do Markdown.\n'
 printf 'Na nota vazia, escreva “A noite caiu” no corpo. Confira 3 palavras antes de salvar e em Expandir escrita. Selecione noite e use ⌘B, depois ⌘I. Visualizar deve mostrar noite em negrito e itálico, ainda com 3 palavras.\n'
 printf 'Volte a Editar e repita o atalho na palavra para retirar um estilo. Sem seleção, use ⌘I e digite entre os asteriscos. Confira o novo total e reabra após salvar.\n'

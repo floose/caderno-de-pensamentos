@@ -31,7 +31,7 @@ def _run_ui_flow(profile: Path) -> None:
         assert section.cget("text") == "Seu arquivo pessoal"
         assert section.cget("fg") == ui.THEME.green
         assert root.tk.splitlist(section.cget("font")) == tuple(map(str, ui.THEME.font_section))
-        assert app.state_area.winfo_children()[0].cget("text") == "Seu caderno começa com uma ideia."
+        _exercise_locked_entry(app)
         _run_smoke_stage("ícone e barra lateral", lambda: _exercise_sidebar_brand(app))
         _run_smoke_stage("cancelar seletor", lambda: _exercise_path_dialog_cancel(root, profile))
         _run_smoke_stage("criar cofre", lambda: _create_empty_vault(app, vault_path))
@@ -54,6 +54,25 @@ def _run_ui_flow(profile: Path) -> None:
         _mark_smoke_progress("fluxo concluído; destruindo root")
         root.destroy()
         _mark_smoke_progress("root destruído")
+
+
+def _exercise_locked_entry(app):
+    """Confere a entrada na menor janela: ações iguais, explicação inteira e sem busca."""
+    root = app.root
+    geometry = root.geometry()
+    root.geometry("{}x{}".format(*ui.THEME.layout.minimum_window_size))
+    root.update()
+    panel = app.state_area.winfo_children()[0]
+    title, _description, row, heading, note = panel.winfo_children()
+    assert title.cget("text") == "Seu caderno começa com uma ideia."
+    assert (heading.cget("text"), note.cget("text")) == ui.BASE_FOLDER_NOTE
+    choose, create = row.winfo_children()
+    assert (choose.cget("text"), create.cget("text")) == ("Escolher base", "Criar base")
+    assert choose.winfo_width() == create.winfo_width() and choose.winfo_y() == create.winfo_y()
+    assert panel.winfo_height() >= panel.winfo_reqheight()
+    assert not app.search_area.winfo_ismapped()
+    root.geometry(geometry)
+    root.update()
 
 
 def _exercise_sidebar_brand(app):
@@ -139,7 +158,7 @@ def _create_empty_vault(app, vault_path: Path) -> None:
 
 def _save_synthetic_note(app) -> None:
     app.new_entry()
-    assert app.title_dates is None
+    assert app.title_dates.cget("text") == ui.UNSAVED_NOTE_DATES_LABEL
     app.title_entry.insert(0, "Nota do teste empacotado")
     markdown_source = (
         "Conteúdo sintético do smoke test.\n\n"
@@ -237,7 +256,7 @@ def _exercise_note_focus(app) -> None:
     assert app._toggle_note_focus_shortcut() == "break"
     assert app.focus_mode and app.sidebar.winfo_manager() == ""
     assert app.body_frame.pack_info()["padx"] == ui.THEME.layout.focus_editor_horizontal_margin
-    assert app.editor_panel.cget("bg") == ui.THEME.panel
+    assert app.body_frame.cget("bg") == ui.THEME.panel
     assert app.body_editor.cget("highlightthickness") == 0
     assert app.focus_button.cget("text") == "Voltar ao caderno  ⌃⌘E"
     assert app.note_list_panel.winfo_manager() == ""
@@ -245,7 +264,7 @@ def _exercise_note_focus(app) -> None:
     assert app._exit_focus_shortcut() == "break"
     assert not app.focus_mode and app.sidebar.winfo_manager() == "pack"
     assert app.body_frame.pack_info()["padx"] == 0
-    assert app.editor_panel.cget("bg") == ui.THEME.state_panel
+    assert app.body_frame.cget("bg") == ui.THEME.state_panel
     assert app.body_editor.cget("highlightthickness") == ui.THEME.layout.highlight_thickness
     assert app.focus_button.cget("text") == "Expandir escrita  ⌃⌘E"
     assert app.body_editor.get("1.0", "end-1c").endswith("modo expandido.")
@@ -257,10 +276,12 @@ def _exercise_note_focus(app) -> None:
     assert app.body_frame.pack_info()["padx"] == ui.THEME.layout.focus_editor_horizontal_margin
     assert app.save_entry()
     assert app.focus_mode and app.sidebar.winfo_manager() == ""
+    _exercise_letter_mode_save(app)
     entry = app._active_entry()
     assert entry["collection_id"] != "default"
     assert entry["favorite"] is True
     assert app._new_entry_shortcut() == "break"
+    assert app.focus_mode and app.letter_mode
     assert app.collection_choice.get() == "Projetos"
     assert app.active_entry_id is None
     app.title_entry.insert(0, "Nota não favorita")
@@ -271,6 +292,49 @@ def _exercise_note_focus(app) -> None:
     assert app._active_entry()["tags"] == ["modo-foco"]
     assert app._active_entry()["favorite"] is True
     app.exit_note_focus()
+    _assert_actions_visible_at_minimum_size(app)
+
+
+def _exercise_letter_mode_save(app) -> None:
+    """Aciona ⌃⌘L e confirma que salvar não muda modo, cursor, rolagem nem desfazer."""
+    editor = app.body_editor
+    editor.focus_force()
+    app.root.update()
+    editor.event_generate("<Control-Command-l>")
+    app.root.update()
+    assert app.letter_mode and app.letter_mode_button.cget("text") == "Largura ampla  ⌃⌘L"
+    before = editor.get("1.0", "end-1c")
+    editor.edit_separator()
+    editor.insert("end-1c", "\nlinha sintética" * 60)
+    editor.mark_set("insert", "2.0")
+    editor.yview_moveto(0.4)
+    app.root.update()
+    position = editor.index("insert"), editor.yview(), app.body_surface.winfo_width()
+    assert app._save_shortcut() == "break"
+    app.root.update()
+    assert app.body_editor is editor and app.focus_mode and app.letter_mode
+    assert position == (editor.index("insert"), editor.yview(), app.body_surface.winfo_width())
+    assert not app._has_pending_changes()
+    editor.edit_undo()
+    assert editor.get("1.0", "end-1c") == before
+    assert app.save_entry()
+
+
+def _assert_actions_visible_at_minimum_size(app) -> None:
+    """Confere Salvar, Descartar e Excluir na menor janela, no editor e na prévia."""
+    root = app.root
+    geometry = root.geometry()
+    root.geometry("{}x{}".format(*ui.THEME.layout.minimum_window_size))
+    for _ in range(2):
+        root.update()
+        bottom = root.winfo_rooty() + root.winfo_height()
+        for button in app.editor_actions.winfo_children():
+            assert button.winfo_viewable() and button.winfo_width() >= button.winfo_reqwidth()
+            assert button.winfo_rooty() + button.winfo_height() <= bottom
+        assert app.body_frame.winfo_height() >= 80
+        app.toggle_body_preview()
+    root.geometry(geometry)
+    root.update()
 
 
 def _exercise_backup_buttons(app, vault_path: Path) -> None:

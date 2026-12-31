@@ -49,11 +49,10 @@ def bare_app():
     app._activate = Mock()
     app._remember_path = Mock()
     app.refresh_notes = Mock()
-    app.update_summary = Mock()
+    app._sync_saved_editor = Mock()
     app.new_entry_button = Mock()
     app.collection_add_button = Mock()
     app.welcome_area = Mock()
-    app.summary_area = Mock()
     app.search_area = Mock()
     app.state_area = Mock()
     return app
@@ -112,6 +111,9 @@ class FakeEditorWidget:
         self.bindings[event] = callback
 
     def insert(self, *_args):
+        pass
+
+    def edit_reset(self):
         pass
 
     def edit_modified(self, value=None):
@@ -774,31 +776,27 @@ def test_search_is_enabled_only_when_a_vault_is_open():
     app.status = Mock()
     app.status_detail = Mock()
     app.close_button = Mock()
-    app.summary_values = []
-    app.update_summary = Mock()
     app.render_state = Mock()
-    packing_order = []
-    app.summary_area.pack.side_effect = lambda **_options: packing_order.append("summary")
-    app.welcome_area.pack.side_effect = lambda **_options: packing_order.append("welcome")
 
     app.show_locked()
     assert app.search_query == ""
-    assert packing_order[:2] == ["summary", "welcome"]
-    app.summary_area.pack.assert_called_once_with(fill="x", before=app.search_area)
+    app.search_area.pack.assert_not_called()
+    app.search_area.pack_forget.assert_called_once_with()
+    assert app.welcome_area.pack.call_args.kwargs["before"] is app.state_area
     app.search_entry.configure.assert_any_call(state="disabled", fg=ui.THEME.muted)
     app.filter_button.configure.assert_any_call(text="Filtrar ▾")
-    app.filter_button.configure.assert_called_with(state="disabled", cursor="arrow")
+    app.filter_button.configure.assert_called_with(state="disabled", cursor="arrow", fg=ui.THEME.muted)
     app.sort_button.configure.assert_any_call(text="Ordenar: edição ↓ ▾")
-    app.sort_button.configure.assert_called_with(state="disabled", cursor="arrow")
+    app.sort_button.configure.assert_called_with(state="disabled", cursor="arrow", fg=ui.THEME.muted)
     app.search_area.reset_mock()
 
     session = Mock(path=Path("synthetic.cpv"), snapshot=Mock(document={"entries": [], "collections": []}))
     app.show_unlocked(session)
 
-    app.summary_area.pack_forget.assert_called_once_with()
+    app.welcome_area.pack_forget.assert_called_once_with()
     app.search_entry.configure.assert_called_with(state="normal")
-    app.filter_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
-    app.sort_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
+    app.filter_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR, fg=ui.THEME.ink)
+    app.sort_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR, fg=ui.THEME.ink)
     app.search_area.pack.assert_called_once_with(fill="x", before=app.state_area)
 
 
@@ -817,7 +815,6 @@ def test_switching_vaults_clears_ephemeral_search_and_filters():
     app.status = Mock()
     app.status_detail = Mock()
     app.close_button = Mock()
-    app.summary_values = []
     new_session = Mock(
         path=Path("synthetic-new-vault.cpv"),
         snapshot=Mock(document={"entries": [], "collections": []}),
@@ -831,11 +828,11 @@ def test_switching_vaults_clears_ephemeral_search_and_filters():
     assert app.sort_mode == ui.DEFAULT_SORT_MODE
     assert app.search_entry.insert.call_args.args == (0, "Buscar")
     app.filter_button.configure.assert_any_call(text="Filtrar ▾")
-    app.filter_button.configure.assert_any_call(state="disabled", cursor="arrow")
-    app.filter_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
+    app.filter_button.configure.assert_any_call(state="disabled", cursor="arrow", fg=ui.THEME.muted)
+    app.filter_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR, fg=ui.THEME.ink)
     app.sort_button.configure.assert_any_call(text="Ordenar: edição ↓ ▾")
-    app.sort_button.configure.assert_any_call(state="disabled", cursor="arrow")
-    app.sort_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR)
+    app.sort_button.configure.assert_any_call(state="disabled", cursor="arrow", fg=ui.THEME.muted)
+    app.sort_button.configure.assert_called_with(state="normal", cursor=ui.CLICKABLE_CURSOR, fg=ui.THEME.ink)
 
 
 def test_unsaved_dialog_binds_save_discard_and_cancel_shortcuts(monkeypatch):
@@ -1501,7 +1498,7 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
     assert app.focus_button.options["command"] == app.toggle_note_focus
     assert app.focus_button.options["text"] == "Expandir escrita  ⌃⌘E"
     assert app.letter_mode_button.options == {
-        "text": "Modo Carta", "command": app.toggle_letter_mode,
+        "text": "Modo Carta  ⌃⌘L", "command": app.toggle_letter_mode,
     }
     assert app.title_dates.options["text"] == ui.CadernoApp._format_note_dates(entry)
     assert "Criada em 20/10/2026" in app.title_dates.options["text"]
@@ -1532,8 +1529,8 @@ def test_note_editor_binds_save_and_cancel_shortcuts_to_all_editable_fields(monk
 def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     app = ui.CadernoApp.__new__(ui.CadernoApp)
     widget_names = (
-        "sidebar", "main_panel", "topbar", "content_panel", "welcome_area",
-        "summary_area", "search_area", "state_area", "note_list_panel",
+        "sidebar", "main_panel", "topbar", "content_panel",
+        "attachment_panel", "search_area", "state_area", "note_list_panel",
         "editor_panel", "title_header", "title_entry", "metadata_panel",
         "title_dates", "body_header", "body_label", "body_frame", "body_surface",
         "body_content",
@@ -1567,7 +1564,7 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
 
     assert app.focus_mode
     assert all(getattr(app, name).manager == "" for name in (
-        "sidebar", "topbar", "welcome_area", "summary_area", "search_area",
+        "sidebar", "topbar", "search_area",
         "note_list_panel", "title_header", "title_entry", "metadata_panel", "body_label",
         "title_dates",
     ))
@@ -1587,13 +1584,13 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
 
     assert not app.focus_mode
     assert all(getattr(app, name).manager == "pack" for name in (
-        "sidebar", "topbar", "welcome_area", "summary_area", "search_area",
+        "sidebar", "topbar", "search_area",
         "note_list_panel", "title_header", "title_entry", "metadata_panel", "body_label",
         "title_dates",
     ))
     assert app.sidebar.saved_pack_options["before"] is app.main_panel
     assert app.topbar.saved_pack_options["before"] is app.content_panel
-    assert app.metadata_panel.saved_pack_options["before"] is app.body_header
+    assert app.metadata_panel.saved_pack_options["before"] is app.attachment_panel
     assert app.body_editor.bindings["<Command-v>"] is paste
     assert app.body_editor.bindings["<Control-v>"] is control_paste
     assert app.title_entry.value == "Título de rascunho"
@@ -1605,7 +1602,7 @@ def test_note_focus_hides_and_restores_chrome_without_replacing_draft():
     assert escape(None) == "break"
     app._confirm_pending_changes.assert_called_once_with()
     assert app.focus_button.configure_options["text"] == "Expandir escrita  ⌃⌘E"
-    assert app.letter_mode_button.configure_options["text"] == "Modo Carta"
+    assert app.letter_mode_button.configure_options["text"] == "Modo Carta  ⌃⌘L"
     assert app.letter_mode_button.manager == ""
 
     app.enter_note_focus()
@@ -1872,14 +1869,12 @@ def test_expanded_editor_layout_applies_and_removes_margins_and_background():
     assert app.body_frame.pack_configure_options == {
         "padx": ui.THEME.layout.focus_editor_horizontal_margin,
     }
-    assert app.editor_panel.configure_options == {"bg": ui.THEME.panel}
     assert app.body_frame.configure_options == {"bg": ui.THEME.panel}
     assert app.body_editor.configure_options == {"highlightthickness": 0}
 
     ui.CadernoApp._configure_focus_editor_layout(app, False)
 
     assert app.body_frame.pack_configure_options == {"padx": 0}
-    assert app.editor_panel.configure_options == {"bg": ui.THEME.state_panel}
     assert app.body_frame.configure_options == {"bg": ui.THEME.state_panel}
     assert app.body_editor.configure_options == {
         "highlightthickness": ui.THEME.layout.highlight_thickness,
@@ -1899,7 +1894,6 @@ def test_letter_mode_centers_fixed_paper_and_toggles_back_to_wide_layout():
     ui.CadernoApp.toggle_letter_mode(app)
 
     assert app.letter_mode
-    assert app.editor_panel.configure_options == {"bg": ui.THEME.state_panel}
     assert app.body_frame.configure_options == {"bg": ui.THEME.paper}
     assert app.body_surface.configure_options == {
         "bg": ui.THEME.panel,
@@ -1908,10 +1902,11 @@ def test_letter_mode_centers_fixed_paper_and_toggles_back_to_wide_layout():
     }
     assert app.body_content.configure_options == {
         "padx": ui.THEME.layout.focus_letter_page_padding,
+        "pady": ui.THEME.layout.focus_letter_page_vertical_padding,
     }
     assert app.body_surface.pack_propagate_value is False
     assert app.body_surface.pack_options[-1] == {"fill": "y", "expand": True}
-    assert app.letter_mode_button.configure_options == {"text": "Largura ampla"}
+    assert app.letter_mode_button.configure_options == {"text": "Largura ampla  ⌃⌘L"}
 
     ui.CadernoApp.toggle_letter_mode(app)
 
@@ -1919,8 +1914,8 @@ def test_letter_mode_centers_fixed_paper_and_toggles_back_to_wide_layout():
     assert app.body_frame.configure_options == {"bg": ui.THEME.panel}
     assert app.body_surface.pack_propagate_value is True
     assert app.body_surface.pack_options[-1] == {"fill": "both", "expand": True}
-    assert app.body_content.configure_options == {"padx": 0}
-    assert app.letter_mode_button.configure_options == {"text": "Modo Carta"}
+    assert app.body_content.configure_options == {"padx": 0, "pady": 0}
+    assert app.letter_mode_button.configure_options == {"text": "Modo Carta  ⌃⌘L"}
 
 
 def test_numeric_keypad_enter_inserts_newline_and_stops_default_binding():
@@ -1938,22 +1933,21 @@ def test_locked_and_unlocked_views_choose_the_shared_button_variants():
     app.status = Mock()
     app.status_detail = Mock()
     app.close_button = Mock()
-    app.summary_values = []
-    app.update_summary = Mock()
     app.render_state = Mock()
 
     app.show_locked()
     locked_actions = app.render_state.call_args.args[2:]
     assert [action[2] for action in locked_actions] == ["primary", "primary"]
-    app.new_entry_button.configure.assert_called_once_with(state="disabled", cursor="arrow")
-    app.collection_add_button.configure.assert_called_once_with(state="disabled", cursor="arrow")
+    assert app.render_state.call_args.kwargs["note"] == ui.BASE_FOLDER_NOTE
+    app.new_entry_button.configure.assert_called_once_with(state="disabled", cursor="arrow", fg=ui.THEME.muted)
+    app.collection_add_button.configure.assert_called_once_with(state="disabled", cursor="arrow", fg=ui.THEME.muted)
 
     app.render_state.reset_mock()
     session = Mock(path=Path("synthetic.cpv"), snapshot=Mock(document={"entries": [], "collections": []}))
     app.show_unlocked(session)
     app.render_state.assert_not_called()
     app.refresh_notes.assert_called_once_with()
-    expected = {"state": "normal", "cursor": ui.CLICKABLE_CURSOR}
+    expected = {"state": "normal", "cursor": ui.CLICKABLE_CURSOR, "fg": ui.THEME.ink}
     assert app.new_entry_button.configure.call_args_list[-1].kwargs == expected
     assert app.collection_add_button.configure.call_args_list[-1].kwargs == expected
 
@@ -2001,7 +1995,7 @@ def test_brand_uses_the_packaged_app_icon_and_keeps_photo_reference(monkeypatch)
     assert labels[0].options["image"] is photo and labels[0].image is photo
     assert "text" not in labels[0].options
     assert photo_factory.call_args.args[0].size == (ui.THEME.layout.brand_icon_size,) * 2
-    assert [widget.options["text"] for widget in labels[1:]] == ["Caderno", "de conhecimento"]
+    assert [widget.options["text"] for widget in labels[1:]] == ["Caderno", "de pensamentos"]
 
 
 def test_sidebar_has_no_inactive_navigation_and_keeps_functional_controls(monkeypatch):
@@ -2118,3 +2112,26 @@ def test_preferences_override_alone_does_not_restrict_vault_opening(tmp_path, mo
 
     open_file.assert_called_once_with(vault_path, "passphrase")
     app._activate.assert_called_once_with(session)
+
+
+def test_letter_shortcut_expands_directly_and_then_toggles_only_the_page():
+    app = bare_app()
+    app.enter_note_focus = Mock(side_effect=lambda: setattr(app, "focus_mode", True))
+    app._configure_focus_editor_layout = Mock()
+    app.letter_mode_button = Mock()
+
+    assert app._letter_mode_shortcut() == "break"
+    app.enter_note_focus.assert_not_called()
+
+    app.session = Mock()
+    assert app._letter_mode_shortcut() == "break"
+    assert app.focus_mode and app.letter_mode
+    assert app._letter_mode_shortcut() == "break"
+    assert app.focus_mode and not app.letter_mode
+    app.enter_note_focus.assert_called_once_with()
+
+
+def test_long_titles_are_shortened_with_ellipsis_only_when_needed():
+    assert ui.ellipsize("Curto", 5, len) == "Curto"
+    assert ui.ellipsize("Um título longo", 10, len) == "Um título…"
+    assert ui.ellipsize("Um título longo", 4, len) == "Um…"
