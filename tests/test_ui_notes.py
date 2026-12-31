@@ -305,6 +305,7 @@ def test_rename_image_changes_only_the_draft_and_cancel_keeps_original(monkeypat
     assert app.saved_editor_attachments == (original,)
     assert app._refresh_attachment_list.call_count == 1
     assert ask.call_args.kwargs["action_label"] == "Renomear"
+    assert ask.call_args.args[2] == "Informe o novo nome. A extensão será mantida."
 
     ask.return_value = None
     assert not app.rename_image_attachment("one")

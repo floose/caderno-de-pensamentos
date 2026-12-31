@@ -2662,7 +2662,7 @@ class CadernoApp:
             return False
         requested_name = ask_text(
             self.root, "Renomear imagem",
-            "Novo nome da imagem (a extensão correspondente ao conteúdo será mantida):",
+            "Informe o novo nome. A extensão será mantida.",
             action_label="Renomear", initial_value=attachment.name,
         )
         if requested_name is None:
