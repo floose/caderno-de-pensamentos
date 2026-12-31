@@ -84,7 +84,7 @@ def exercise_stored_attachment(app):
     for route in ("window", "button"):
         check_attachment_preview(app, route)
     row = app.attachment_list.winfo_children()[0]
-    remove = next(widget for widget in row.winfo_children() if isinstance(widget, tk.Button))
+    remove = next(widget for widget in row.winfo_children() if isinstance(widget, tk.Button) and widget.cget("text") == "Remover")
     for key in ("<Escape>", "<Return>"):
         _exercise_attachment_modal(app, remove.invoke, lambda dialog: dialog.window.event_generate(key))
         assert tuple(app.editor_attachments) == saved and not app._has_pending_changes()
@@ -95,7 +95,7 @@ def exercise_stored_attachment(app):
     )
     assert tuple(app.editor_attachments) == saved and not app._has_pending_changes()
     _exercise_attachment_modal(app, remove.invoke, lambda dialog: dialog.confirm_button.invoke())
-    assert not app.editor_attachments and app._has_pending_changes()
+    assert tuple(app.editor_attachments) == saved[1:] and app._has_pending_changes()
     assert app.session.snapshot.attachments == saved
     app.discard_editor_changes()
     assert tuple(app.editor_attachments) == saved and not app._has_pending_changes()

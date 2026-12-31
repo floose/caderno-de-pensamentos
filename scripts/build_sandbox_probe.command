@@ -19,7 +19,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 "$PYTHON_BIN" "$PROJECT_ROOT/scripts/build_manifest.py" --output "$BUILD_ROOT/build-manifest.json"
 "$PYTHON_BIN" -m PyInstaller \
-    --noconfirm --clean --onedir --console --debug=bootloader \
+    --noconfirm --clean --onedir --windowed --debug=bootloader \
     --name CadernoSandboxProbe \
     --osx-bundle-identifier org.caderno.sandbox-probe \
     --paths "$PROJECT_ROOT/src" \
@@ -35,6 +35,7 @@ export PYTHONDONTWRITEBYTECODE=1
 # Os binários internos já estão assinados pelo PyInstaller. Aplicar o
 # entitlement somente ao executável principal, preservando essas assinaturas.
 APP_BUNDLE="$BUILD_ROOT/dist/CadernoSandboxProbe.app"
+cmp "$BUILD_ROOT/build-manifest.json" "$APP_BUNDLE/Contents/Resources/build-manifest.json"
 codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 codesign -d --entitlements :- "$APP_BUNDLE"
