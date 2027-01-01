@@ -13,7 +13,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 ## Protótipo em Swift · 2027-01-01
 
 - **Requisito eliminatório:** toda versão nova, inclusive a 2.0, abre todos os cofres antigos.
-- Fica em [`prototipo-swift/`](prototipo-swift/README.md), na branch `prototype/swift-reader`. Cobre os recursos da 1.4.7; o app em Python não mudou.
+- Fica em [`prototipo-swift/`](prototipo-swift/README.md), na `main`, ao lado da versão em Python; as regras de branches e tags estão no [`AGENTS.md`](AGENTS.md). Cobre os recursos da 1.4.7; o app em Python não mudou.
 - Camadas: Interface → Nucleo → Cofre → libsodium, garantidas por `ArchitectureTests`. Criptografia e limites do formato ficam só em `Cofre`.
 - Testes automáticos: 39 testes em Swift, ensaio de interação fora da tela, leitura cruzada com o Python e com 12 revisões históricas do cofre, e prova do cofre no App Sandbox, todos aprovados.
 - Medição local com 5.000 notas e quase 100 MB: abrir caiu de 1,35 s para cerca de 0,6 s, e salvar, de 1,1 s para cerca de 0,25 s, com a leitura rápida de datas. Cerca de 0,31 s da abertura é a derivação da senha, proposital. Pacote de 2,5 MB, contra 49 MB em Python.

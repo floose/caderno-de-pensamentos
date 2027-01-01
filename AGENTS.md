@@ -16,6 +16,15 @@ Antes de alterar o projeto, leia [`MEMORIA_DO_PROJETO.md`](MEMORIA_DO_PROJETO.md
 - Sempre que o usuário pedir, atualize a janela de novidades do app (link da versão, no canto superior direito). O texto vem do [`CHANGELOG.md`](CHANGELOG.md): escreva em linguagem simples, na seção da versão atual e antes de `### Detalhes técnicos`; hashes, commits e resultados de build ficam depois desse título. Confira a janela pela fonte. O `.app` só recebe o texto novo numa nova build, que também depende de autorização. Ao preparar uma versão sem novidades escritas, lembre o usuário, pois a build será recusada.
 - Não altere a interface durante o trabalho do cofre criptográfico, salvo solicitação explícita de integração.
 
+## Duas versões no mesmo repositório
+
+- A `main` contém as duas versões: a 1.x, em Python (`src/`, `tests/`, `scripts/`), estável e só com correções, e a 2.0, em Swift (`prototipo-swift/`), que recebe os recursos novos.
+- Use branches curtas, `python/nome-da-mudança` ou `swift/nome-da-mudança`, e integre-as na `main`. Não mantenha uma branch permanente por versão.
+- Comece os commits com o escopo: `fix(python): …`, `feat(swift): …`. Não misture as duas versões no mesmo commit, salvo documentação comum.
+- Marque cada versão publicada com uma tag no commit do pacote: `v1.4.8`, `v2.0.0-beta.1`, `v2.0.0`.
+- Toda versão nova abre todos os cofres antigos. Mudanças no cofre de qualquer versão exigem `prototipo-swift/scripts/verificar_compatibilidade.py`.
+- Na versão em Swift, o roteiro de testes da interface é `prototipo-swift/testar_ui.command`, e a criptografia fica só em `prototipo-swift/Sources/Cofre`.
+
 ## Privacidade durante testes e diagnósticos
 
 Tudo o que um comando exibe, inclusive imagens, entra na conversa com o agente e pode ficar no histórico dela.

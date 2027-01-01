@@ -1,4 +1,14 @@
-# Caderno de Pensamentos 1.4.7
+# Caderno de Pensamentos
+
+> **Duas versões, o mesmo cofre**
+>
+> | | Caderno 1.x | Caderno 2.0 |
+> |---|---|---|
+> | Tecnologia | Python | Swift, nativo do macOS |
+> | Situação | **Estável, recomendada** (1.4.7) | Em teste; use só com dados de exemplo |
+> | Código | [`src/`](src/caderno) | [`prototipo-swift/`](prototipo-swift/README.md) |
+>
+> As duas abrem os mesmos arquivos `.cpv`. Não edite a mesma base nas duas ao mesmo tempo. Este documento trata da versão 1.x; a 2.0 tem [seu próprio README](prototipo-swift/README.md).
 
 Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)).
 
