@@ -55,11 +55,12 @@ extension Notebook {
             return await alert("Não foi possível abrir a base",
                                "A senha pode estar incorreta ou o arquivo pode estar inválido ou indisponível.")
         }
-        guard await resolveDraft() else { return session.close() }
         await activateAndRemember(session)
     }
 
+    /// Troca de base. O rascunho é conferido aqui, pois pode ter mudado durante a preparação.
     private func activateAndRemember(_ session: VaultSession) async {
+        guard await resolveDraft() else { return session.close() }
         do { try activate(session) } catch {
             return await alert("Não foi possível abrir a base", "Feche o aplicativo e tente novamente.")
         }

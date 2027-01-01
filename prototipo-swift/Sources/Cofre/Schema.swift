@@ -97,7 +97,7 @@ enum Schema {
     private static func validate(_ entry: Entry) throws {
         try check(entry.title, "entry.title")
         try check(entry.body, "entry.body_markdown", allowsEmpty: true, maximum: maximumBody)
-        for tag in entry.tags { try check(tag, "entry.tags", maximum: 256) }
+        for tag in entry.tags { try check(tag, "entry.tags", maximum: VaultLimits.tagLength) }
         guard Set(entry.tags.map(ExactText.init)).count == entry.tags.count else { throw invalid("tags duplicadas") }
         guard UTCDate.parse(entry.createdAt) != nil, UTCDate.parse(entry.updatedAt) != nil,
               entry.publishedAt.map({ UTCDate.parse($0) != nil }) ?? true else { throw invalid("data/hora inválida") }
@@ -162,7 +162,7 @@ enum Schema {
     }
 
     /// Mede em code points, como o Python; `String.count` mediria grafemas.
-    private static func check(_ text: String, _ label: String, allowsEmpty: Bool = false, maximum: Int = 4096) throws {
+    private static func check(_ text: String, _ label: String, allowsEmpty: Bool = false, maximum: Int = VaultLimits.nameLength) throws {
         guard allowsEmpty || !text.isBlank,
               text.utf8.count <= maximum || text.unicodeScalars.count <= maximum else {
             throw invalid("campo de texto: \(label)")
@@ -190,7 +190,34 @@ extension String {
 /// Datas ISO 8601 em UTC.
 public enum UTCDate {
     /// Aceita data e hora com fuso UTC explícito, com segundos e fração opcionais.
-    public static func parse(_ text: String) -> Date? {
+    public static func parse(_ text: String) -> Date? { parseCommon(text) ?? parseGeneral(text) }
+
+    /// Atalho para `AAAA-MM-DDTHH:MM:SS` com `Z` ou `+00:00`, a forma que o app grava.
+    ///
+    /// Devolve nil em qualquer dúvida; `parseGeneral` decide. Antes de 1583 o calendário segue outra regra.
+    static func parseCommon(_ text: String) -> Date? {
+        let bytes = Array(text.utf8)
+        guard bytes.count >= 20, bytes[4] == 45, bytes[7] == 45, bytes[10] == 84, bytes[13] == 58, bytes[16] == 58,
+              let year = number(bytes[0..<4]), let month = number(bytes[5..<7]), let day = number(bytes[8..<10]),
+              let hour = number(bytes[11..<13]), let minute = number(bytes[14..<16]), let second = number(bytes[17..<19]),
+              year >= 1583, (1...12).contains(month), hour < 24, minute < 60, second < 60 else { return nil }
+        let isLeap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let lengths = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        let suffix = bytes[19...]
+        guard (1...lengths[month - 1]).contains(day), suffix.elementsEqual("Z".utf8) || suffix.elementsEqual("+00:00".utf8) else { return nil }
+        let previous = year - 1
+        let days = previous * 365 + previous / 4 - previous / 100 + previous / 400 + lengths[..<(month - 1)].reduce(0, +) + day - 1
+        return Date(timeIntervalSince1970: Double((days - 719_162) * 86_400 + hour * 3_600 + minute * 60 + second))
+    }
+
+    private static func number(_ digits: ArraySlice<UInt8>) -> Int? {
+        digits.reduce(0) { value, digit in
+            guard let value, (48...57).contains(digit) else { return nil }
+            return value * 10 + Int(digit) - 48
+        }
+    }
+
+    static func parseGeneral(_ text: String) -> Date? {
         let pattern = /(\d{4})-(\d{2})-(\d{2}).(\d{2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?(?:Z|[+-]00(?::?00(?::?00)?)?)/
             .asciiOnlyDigits().matchingSemantics(.unicodeScalar)
         guard let match = text.wholeMatch(of: pattern) else { return nil }

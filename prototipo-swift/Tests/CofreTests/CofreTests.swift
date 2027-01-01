@@ -100,6 +100,27 @@ private func withFolder(_ body: (URL) throws -> Void) throws {
         #expect(throws: VaultError.self) { try Codec.prepare(snapshot([entry(created: text)])) }
     }
 
+    /// O atalho das datas só pode aceitar o que o método geral aceita, com o mesmo instante.
+    @Test func quickDatesMatchTheGeneralMethod() {
+        var quick = 0
+        func compare(_ text: String) {
+            guard let date = UTCDate.parseCommon(text) else { return }
+            quick += 1
+            #expect(date == UTCDate.parseGeneral(text), "\(text)")
+        }
+        for year in [0, 1582, 1583, 1900, 1970, 2000, 2024, 2026, 2100, 9999] {
+            for month in 0...13 {
+                for day in [0, 1, 28, 29, 30, 31, 32] {
+                    compare(String(format: "%04d-%02d-%02dT23:59:58Z", year, month, day))
+                }
+            }
+        }
+        for text in ["2026-01-02T24:00:00Z", "2026-01-02T00:60:00Z", "2026-01-02T00:00:60Z", "2026-01-02T03:04:05+00:00",
+                     "2026-01-02T03:04:05+01:00", "2026-01-02T03:04:05", "２026-01-02T03:04:05Z", ""] { compare(text) }
+        #expect(quick > 400)
+        #expect(UTCDate.parseCommon("2026-01-02T03:04:05+01:00") == nil && UTCDate.parseCommon("2100-02-29T00:00:00Z") == nil)
+    }
+
     @Test func rejectsBrokenReferences() {
         #expect(throws: VaultError.self) { try Codec.prepare(snapshot([entry(), entry()])) }
         #expect(throws: VaultError.self) { try Codec.prepare(snapshot([entry(attachments: ["solto"])])) }

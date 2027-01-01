@@ -42,6 +42,9 @@ import Observation
     func load(_ entry: Entry?, collectionID: String?, attachments: [Attachment]) {
         title = entry?.title ?? ""
         body = entry?.body ?? ""
+        tagsText = NoteText.tagsText(entry?.tags ?? [])
+        favorite = entry?.favorite ?? false
+        self.collectionID = collectionID
         isPreviewing = false
         setSaved(entry, collectionID: collectionID, attachments: attachments)
         self.attachments = attachments
@@ -50,20 +53,25 @@ import Observation
         wordCount = NoteText.wordCount(body)
     }
 
+    /// Campos que a gravação normaliza, como estavam quando ela começou.
+    struct Draft { let title: String, tagsText: String, collectionID: String?, attachments: [Attachment] }
+    var draft: Draft { Draft(title: title, tagsText: tagsText, collectionID: collectionID, attachments: attachments) }
+
     /// Reflete a nota salva sem tocar no corpo: cursor, rolagem e desfazer continuam.
-    func markSaved(_ entry: Entry) {
-        title = entry.title
-        setSaved(entry, collectionID: entry.collectionID, attachments: attachments)
+    ///
+    /// O que foi editado depois do início da gravação permanece e conta como alteração.
+    func markSaved(_ entry: Entry, from draft: Draft) {
+        if ExactText.same(title, draft.title) { title = entry.title }
+        if ExactText.same(tagsText, draft.tagsText) { tagsText = NoteText.tagsText(entry.tags) }
+        if collectionID == draft.collectionID { collectionID = entry.collectionID }
+        setSaved(entry, collectionID: entry.collectionID, attachments: draft.attachments)
     }
 
     private func setSaved(_ entry: Entry?, collectionID: String?, attachments: [Attachment]) {
         entryID = entry?.id
-        tagsText = NoteText.tagsText(entry?.tags ?? [])
-        favorite = entry?.favorite ?? false
-        self.collectionID = collectionID
         dates = entry.map(NoteDates.full) ?? "Nota ainda não salva"
         saved = Saved(title: entry?.title ?? "", body: entry?.body ?? "", tags: entry?.tags ?? [], collectionID: collectionID,
-                      favorite: favorite, attachments: attachments.map(identity))
+                      favorite: entry?.favorite ?? false, attachments: attachments.map(identity))
     }
 
     /// Agrupa edições rápidas para não contar o texto a cada tecla.

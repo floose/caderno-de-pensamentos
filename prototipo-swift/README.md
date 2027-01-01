@@ -14,6 +14,10 @@ Versão nativa do Caderno de Pensamentos, com os recursos da 1.4.7. Ainda não s
 | `Sources/Interface` | Telas, menus e janela |
 | `Sources/CofrePonte`, `Sources/Ensaio` | Programas de teste; não entram no aplicativo |
 
+Cada camada só importa a de baixo: `Interface` → `Nucleo` → `Cofre` → libsodium. As telas recebem do núcleo os tipos da nota e não têm acesso ao cofre. Uma melhoria na criptografia fica só em `Sources/Cofre`, onde também estão os limites do formato. `ArchitectureTests` falha se alguma camada importar o que não deve.
+
+Abrir, criar e salvar acontecem fora da tela principal. O que for digitado durante uma gravação continua no rascunho.
+
 ## Compilar e testar
 
 Bastam as ferramentas de linha de comando da Apple e o ambiente `.venv` do projeto. Na raiz do projeto:

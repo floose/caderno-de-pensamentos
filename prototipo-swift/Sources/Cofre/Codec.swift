@@ -1,5 +1,5 @@
 import CryptoKit
-import CSodium
+internal import CSodium
 import Foundation
 
 /// Limites do formato, iguais aos do app em Python. Mudá-los rompe a compatibilidade.
@@ -8,6 +8,9 @@ public enum VaultLimits {
     public static let structure = 10 * 1024 * 1024
     public static let plaintext = content + structure
     public static let attachment = 8 * 1024 * 1024
+    /// Caracteres de uma etiqueta e dos demais nomes.
+    public static let tagLength = 256
+    public static let nameLength = 4096
     static let chunk = 65_536
     static let header = 65
     static let tag = 17

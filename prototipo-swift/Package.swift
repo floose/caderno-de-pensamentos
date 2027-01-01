@@ -17,9 +17,9 @@ let package = Package(
         // Formato CPV1 e arquivos. Não depende das telas.
         .target(name: "Cofre", dependencies: ["CSodium"], swiftSettings: sodiumHeaders),
         // Regras e fluxos do caderno, sem telas.
-        .target(name: "Nucleo", dependencies: ["Cofre"], swiftSettings: sodiumHeaders),
-        .target(name: "Interface", dependencies: ["Nucleo"], swiftSettings: sodiumHeaders),
-        .executableTarget(name: "Caderno", dependencies: ["Interface"], swiftSettings: sodiumHeaders),
+        .target(name: "Nucleo", dependencies: ["Cofre"]),
+        .target(name: "Interface", dependencies: ["Nucleo"]),
+        .executableTarget(name: "Caderno", dependencies: ["Interface"]),
         // Ferramentas de teste. Não vão no aplicativo.
         .executableTarget(name: "CofrePonte", dependencies: ["Cofre"], swiftSettings: sodiumHeaders),
         .executableTarget(name: "Ensaio", dependencies: ["Interface"], swiftSettings: sodiumHeaders),

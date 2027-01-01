@@ -152,7 +152,7 @@ private struct EditorFooter: View {
             Spacer()
             if workspace.notebook.writingMode != .normal { Text("Esc para sair") }
             if editor.isDirty {
-                Button("Descartar alterações") { workspace.notebook.discardChanges() }.buttonStyle(CadernoButtonStyle())
+                Button("Descartar alterações") { workspace.run { $0.discardChanges() } }.buttonStyle(CadernoButtonStyle())
             }
             if canSave {
                 Button("Salvar  ⌘S") { workspace.run { _ = await $0.saveNote() } }.buttonStyle(CadernoButtonStyle(prominent: true))

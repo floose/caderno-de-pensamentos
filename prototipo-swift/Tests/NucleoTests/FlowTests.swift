@@ -213,6 +213,54 @@ import Testing
         #expect(try VaultSession.open(file, password: "nova senha").snapshot.document.entries.count == 1)
     }
 
+    /// Inicia a ação e volta quando a gravação já saiu da tela principal.
+    private func startSaving<Value: Sendable>(_ action: @escaping @MainActor (Notebook) async -> Value) async -> Task<Value?, Never> {
+        let task = Task { await notebook.perform(action) }
+        while !notebook.isSaving { await Task.yield() }
+        return task
+    }
+
+    @Test func typingWhileSavingIsKeptAsDraft() async {
+        await create()
+        await write("Nota", "um")
+        notebook.editor.body = "dois"
+        let saving = await startSaving { await $0.saveNote() }
+        notebook.editor.title = " Outro título "
+        notebook.editor.body += " três"
+        notebook.editor.tagsText = "#nova"
+        notebook.editor.favorite = true
+        #expect(await saving.value == true)
+        #expect(notebook.document?.entries.first?.body == "dois" && notebook.document?.entries.first?.favorite == false)
+        #expect(notebook.editor.title == " Outro título " && notebook.editor.body == "dois três")
+        #expect(notebook.editor.tagsText == "#nova" && notebook.editor.favorite && notebook.editor.isDirty)
+        #expect(await notebook.saveNote())
+        #expect(!notebook.editor.isDirty && notebook.document?.entries.first?.body == "dois três")
+    }
+
+    @Test func closingWhileSavingAsksAboutNewText() async {
+        await create()
+        await write("Nota", "um")
+        notebook.editor.body = "dois"
+        script.choices = [.save, .cancel]
+        let closing = await startSaving { await $0.closeVault() }
+        notebook.editor.body = "três"
+        #expect(await closing.value == false)
+        #expect(notebook.isOpen && notebook.editor.body == "três" && script.choices.isEmpty)
+    }
+
+    @Test func actionsWaitForTheSave() async {
+        await create()
+        await write("Primeira", "a")
+        await write("Segunda", "b")
+        let first = notebook.document!.entries[0].id
+        notebook.editor.body = "b2"
+        let saving = await startSaving { await $0.saveNote() }
+        #expect(notebook.acceptsActions)
+        await notebook.perform { await $0.selectNote(first) }
+        #expect(await saving.value == true)
+        #expect(notebook.editor.entryID == first && notebook.document?.entries[1].body == "b2")
+    }
+
     @Test func actionsDoNotOverlap() async {
         await notebook.perform { book in
             #expect(await book.perform { _ in true } == nil)

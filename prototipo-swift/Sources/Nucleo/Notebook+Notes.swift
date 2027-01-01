@@ -9,7 +9,10 @@ extension Notebook {
     func resolveDraft() async -> Bool {
         guard isOpen, editor.isDirty else { return true }
         switch await dialogs?.unsavedChanges() ?? .cancel {
-        case .save: return await saveNote()
+        case .save:
+            guard await saveNote() else { return false }
+            // O usuário pode ter digitado durante a gravação.
+            return await resolveDraft()
         case .discard: discardChanges(); return true
         case .cancel: return false
         }
@@ -42,7 +45,7 @@ extension Notebook {
 
     /// Salva sem mudar a tela. Em erro, o rascunho continua no editor.
     @discardableResult public func saveNote() async -> Bool {
-        guard let session, let document else { return false }
+        guard let document else { return false }
         if editor.entryID != nil && !editor.isDirty { return true }
         let title = editor.title.trimmed
         guard !title.isEmpty else {
@@ -50,16 +53,17 @@ extension Notebook {
             requestFocus(.title)
             return false
         }
-        guard !editor.tags.contains(where: { $0.unicodeScalars.count > 256 }) else {
-            await alert("Hashtag inválida", "Cada hashtag pode ter até 256 caracteres.")
+        guard !editor.tags.contains(where: { $0.unicodeScalars.count > VaultLimits.tagLength }) else {
+            await alert("Hashtag inválida", "Cada hashtag pode ter até \(VaultLimits.tagLength) caracteres.")
             requestFocus(.tags)
             return false
         }
         let (snapshot, entry) = draftSnapshot(document, title: title)
+        let draft = editor.draft
         do {
-            try session.save(snapshot)
+            try await persist(snapshot)
         } catch VaultError.durabilityUncertain {
-            finishSaving(snapshot, entry)
+            finishSaving(snapshot, entry, draft)
             await alert("Gravação incerta", "A alteração está visível no arquivo, mas a confirmação de durabilidade falhou. "
                 + "Não repita a edição; confira a base antes de fechar o aplicativo.")
             return false
@@ -67,13 +71,13 @@ extension Notebook {
             await explain(error, "Não foi possível salvar", "O rascunho continua no editor. A base pode ter mudado ou estar indisponível.")
             return false
         }
-        finishSaving(snapshot, entry)
+        finishSaving(snapshot, entry, draft)
         return true
     }
 
-    private func finishSaving(_ snapshot: Snapshot, _ entry: Entry) {
+    private func finishSaving(_ snapshot: Snapshot, _ entry: Entry, _ draft: NoteEditor.Draft) {
         publish(snapshot)
-        editor.markSaved(entry)
+        editor.markSaved(entry, from: draft)
     }
 
     /// Monta a revisão com a nota do editor, sem tocar nas demais notas e imagens.
@@ -106,7 +110,7 @@ extension Notebook {
     }
 
     public func deleteNote() async {
-        guard let session, activeEntry != nil, await resolveDraft(), let entry = activeEntry, var document else { return }
+        guard activeEntry != nil, await resolveDraft(), let entry = activeEntry, var document else { return }
         guard await dialogs?.confirm("Excluir nota", "Excluir “\(entry.title)” e seus anexos desta base? O Caderno não poderá desfazer a ação.",
                                      action: "Excluir nota", cancelByDefault: false) == true else { return }
         let removed = Set(entry.attachments)
@@ -114,7 +118,7 @@ extension Notebook {
         document.attachments.removeAll { removed.contains($0.id) }
         let snapshot = Snapshot(document: document, attachments: attachments.filter { !removed.contains($0.id) })
         do {
-            try session.save(snapshot)
+            try await persist(snapshot)
             finishDeletion(snapshot)
         } catch VaultError.durabilityUncertain {
             finishDeletion(snapshot)
@@ -170,8 +174,8 @@ extension Notebook {
 
     private func askCollectionName(_ title: String, _ message: String, action: String, current: NoteCollection? = nil) async -> String? {
         guard let name = await dialogs?.text(title, message, action: action, initial: current?.name ?? "")?.trimmed else { return nil }
-        guard !name.isEmpty, name.unicodeScalars.count <= 4096 else {
-            await alert("Nome inválido", "Informe um nome de até 4096 caracteres.")
+        guard !name.isEmpty, name.unicodeScalars.count <= VaultLimits.nameLength else {
+            await alert("Nome inválido", "Informe um nome de até \(VaultLimits.nameLength) caracteres.")
             return nil
         }
         guard !(document?.collections ?? []).contains(where: { $0.id != current?.id && $0.name.casefolded == name.casefolded }) else {
@@ -182,10 +186,9 @@ extension Notebook {
     }
 
     private func saveCollections(_ document: Document, _ title: String, _ message: String) async {
-        guard let session else { return }
         let snapshot = Snapshot(document: document, attachments: attachments)
         do {
-            try session.save(snapshot)
+            try await persist(snapshot)
             publish(snapshot)
         } catch VaultError.durabilityUncertain {
             publish(snapshot)
@@ -260,14 +263,14 @@ enum CapacityMessage {
     static func text(_ reason: CapacityReason, actual: Int?, limit: Int?) -> String {
         var message = switch reason {
         case .content:
-            "O caderno ultrapassa o limite de 100 MB de textos e imagens. Reduza os textos ou remova imagens e tente salvar novamente."
+            "O caderno ultrapassa o limite de \(VaultLimits.content / 1_000_000) MB de textos e imagens. Reduza os textos ou remova imagens e tente salvar novamente."
         case .structure:
             "A organização interna do caderno excede seu limite adicional. Esse limite é separado do orçamento de textos e imagens. "
                 + "Reduza metadados ou simplifique os textos e tente novamente."
         case .attachment: "As imagens são grandes demais. Remova imagens ou use arquivos menores."
         case .items:
             "O caderno atingiu a quantidade máxima de itens internos. Notas, etiquetas e imagens contam juntas nesse limite, "
-                + "separado dos 100 MB. Remova etiquetas ou imagens, ou continue em outra base."
+                + "separado dos \(VaultLimits.content / 1_000_000) MB. Remova etiquetas ou imagens, ou continue em outra base."
         default: "O tamanho total do caderno excede o limite permitido. Reduza seu conteúdo."
         }
         if let actual, let limit {

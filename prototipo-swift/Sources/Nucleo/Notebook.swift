@@ -7,7 +7,8 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
 
 /// Estado do aplicativo: base aberta, lista, rascunho e modos de tela.
 ///
-/// Cada ação do usuário passa por `perform`, que descarta pedidos feitos durante outra ação.
+/// Cada ação do usuário passa por `perform`, que espera uma gravação terminar e descarta
+/// pedidos feitos durante outra ação.
 @MainActor @Observable public final class Notebook {
     public internal(set) var document: Document?
     public internal(set) var fileName = ""
@@ -16,6 +17,8 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
     /// Cada pedido de foco tem um número, para repetir o mesmo destino.
     public internal(set) var focusRequest: (target: FocusTarget, number: Int)?
     public private(set) var isBusy = false
+    /// Gravação em segundo plano; a edição continua liberada.
+    private(set) var isSaving = false
     public internal(set) var activity: String?
     public let editor = NoteEditor()
 
@@ -33,13 +36,26 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
 
     public var isOpen: Bool { document != nil }
 
+    /// Falso só enquanto uma ação pede a atenção do usuário ou prepara a base.
+    public var acceptsActions: Bool { !isBusy || isSaving }
+
     /// Executa uma ação por vez; devolve nil se outra estiver em andamento.
     @discardableResult
     public func perform<Result>(_ action: (Notebook) async -> Result) async -> Result? {
+        // Sem a espera, um clique ou ⌘Q logo depois de ⌘S seria ignorado.
+        while isSaving { try? await Task.sleep(for: .milliseconds(10)) }
         guard !isBusy else { return nil }
         isBusy = true
         defer { isBusy = false }
         return await action(self)
+    }
+
+    /// Grava fora da tela principal. A base aberta não pode mudar até terminar, pois `perform` segura as ações.
+    func persist(_ snapshot: Snapshot) async throws {
+        guard let session else { throw VaultError.sessionClosed }
+        isSaving = true
+        defer { isSaving = false }
+        try await Task.detached(priority: .userInitiated) { try session.save(snapshot) }.value
     }
 
     // MARK: Lista
