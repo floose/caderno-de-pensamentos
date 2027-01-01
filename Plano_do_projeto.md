@@ -142,7 +142,7 @@ Baseline `47fa106`, revisão desenvolvedor/cético em GPT 6.1 Sol High. A suíte
 - [x] Implementar a lembrança do caminho da última base e os fluxos de base localizada, ausente, movida, inválida e criação de nova base; os probes empacotados atuais passaram nos caminhos sintéticos cobertos.
 - [x] Implementar salvamento explícito no arquivo aberto, com rascunhos locais, proteção ao fechar/trocar e tratamento de falhas.
 - [x] Implementar exportação byte a byte de CPV1 e restauração autenticada para arquivo novo, sem sobrescrita. A UI resolve rascunhos, pede a senha do backup e ativa a cópia restaurada somente após sucesso.
-- [x] Implementar no núcleo a alteração de senha por recriptografia, sem gravar conteúdo em claro; `VaultSession.change_password` e os testes reais de senha nova/antiga estão concluídos. A interface para solicitar e confirmar a nova senha ainda não foi implementada.
+- [x] Implementar no núcleo a alteração de senha por recriptografia, sem gravar conteúdo em claro; `VaultSession.change_password` e os testes reais de senha nova/antiga estão concluídos. Desde a 1.4.5, a interface pede a senha atual, a nova e a confirmação.
 
 ### 4. Migrar as funções do caderno
 

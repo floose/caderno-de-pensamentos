@@ -14,7 +14,8 @@ O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes 
 
 - `VaultSession.change_password` passa a exigir a senha atual: deriva a chave com o salt da sessão e a compara em tempo constante antes de recriptografar com salt e chave novos. O formato CPV1 não mudou.
 - `caderno.vault` exporta `AuthenticationError`.
-- Pacote 1.4.5 ainda não montado.
+- Suíte completa: 404 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também troca a senha pela interface. Argon2id no pacote (3 amostras): mediana de 0,307 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Aceite manual da cópia instalada pendente.
+- ZIP local: `build/v1.4.5/Caderno-1.4.5-arm64.zip`. SHA-256: `52b8cc216031b3ef6398add978014c4e39ef602e293b366c9f791d8d65870339`. Fonte: `42ee0b7ca450b0a4a51acc8c41e01d2c96da208cffc5ba75310a15378b04d11d`, commit `0cece30`.
 
 ## 1.4.4 — abertura mais rápida e menos memória
 

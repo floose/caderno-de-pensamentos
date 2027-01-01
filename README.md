@@ -4,11 +4,11 @@ Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou pos
 
 ## Instalar no Mac
 
-A versão 1.4.5 está em teste na fonte e ainda não tem pacote. O pacote arm64 1.4.4 foi montado e já traz a [otimização do cofre](#desempenho-do-cofre). Suíte completa: 390 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também abre a janela de novidades. Argon2id no pacote (3 amostras): mediana de 0,321 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
+O pacote arm64 1.4.5 foi montado. Suíte completa: 404 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também troca a senha pela interface. Argon2id no pacote (3 amostras): mediana de 0,307 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
 
-SHA-256 do ZIP local: `eb81d4256b419d6b3294fabfceefee921069fc6cabec817ed9fa7c149fb49680`. Fonte: `954efb0ac3d10009ac16e3bb2cd0da3e5ddab813a5cfb2be7a4996a9d807a889`.
+SHA-256 do ZIP local: `52b8cc216031b3ef6398add978014c4e39ef602e293b366c9f791d8d65870339`. Fonte: `42ee0b7ca450b0a4a51acc8c41e01d2c96da208cffc5ba75310a15378b04d11d`.
 
-1. Na raiz do projeto, localize `build/v1.4.4/Caderno-1.4.4-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+1. Na raiz do projeto, localize `build/v1.4.5/Caderno-1.4.5-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
 2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
 3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
 
@@ -89,7 +89,7 @@ scripts/build_macos_app.command
 ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.5-arm64.zip"
 ```
 
-Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.4/Validar-no-Mac.txt`.
+Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.5/Validar-no-Mac.txt`.
 
 Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.5` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 

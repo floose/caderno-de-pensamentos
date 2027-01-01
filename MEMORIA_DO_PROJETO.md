@@ -10,9 +10,10 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
-## Em desenvolvimento: 1.4.5 · troca de senha
+## Versão 1.4.5 · troca de senha
 
-- Branch `feature/v1.4.5-change-password`, sem commit nem pacote até o teste do usuário.
+- Integrada à `main`. Pacote arm64: `build/v1.4.5/Caderno-1.4.5-arm64.zip`; roteiro de aceite: `build/v1.4.5/Validar-no-Mac.txt`. SHA-256 do ZIP: `52b8cc216031b3ef6398add978014c4e39ef602e293b366c9f791d8d65870339`. Fonte do manifesto: `42ee0b7ca450b0a4a51acc8c41e01d2c96da208cffc5ba75310a15378b04d11d`, commit `0cece30`.
+- Suíte completa: 404 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também troca a senha pela interface. Argon2id no pacote (3 amostras): mediana de 0,307 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Aceite manual da cópia instalada pendente.
 - `change_password(atual, nova)` confere a senha atual no núcleo, não na UI, para valer mesmo com a sessão desbloqueada. Cópias anteriores continuam com a senha antiga; a janela avisa isso.
 - Auditoria de privacidade do histórico Git: nenhum segredo ou dado pessoal encontrado nos arquivos. Os metadados dos commits (e-mails e fuso horário) são conhecidos, e o usuário decidiu não reescrever o histórico.
 - Na barra lateral, os controles da base são empacotados antes das coleções para não sumirem na janela mínima.
@@ -93,8 +94,8 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 
 ## Git e organização
 
-- Branch ativa `feature/v1.4.5-change-password`, criada da `main`. Os commits da `main` locais desde a preparação da v1.4.1, incluindo a v1.4.3 e a v1.4.4, aguardam push.
-- A build atual fica em `build/v1.4.4/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
+- Branch ativa `main`. Conferir com `git status -sb` se há commits aguardando push.
+- A build atual fica em `build/v1.4.5/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
 
@@ -119,7 +120,7 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 ## Retomada
 
-1. Conferir branch e estado do Git. O ZIP 1.4.4 está em `build/v1.4.4/Caderno-1.4.4-arm64.zip`; usar `build/v1.4.4/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
+1. Conferir branch e estado do Git. O ZIP 1.4.5 está em `build/v1.4.5/Caderno-1.4.5-arm64.zip`; usar `build/v1.4.5/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. Resultados da v1.4.4 na seção da versão; falta o aceite manual da cópia instalada.
-4. Commits locais da v1.4.1 à v1.4.4 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
+3. Resultados da v1.4.5 na seção da versão; falta o aceite manual da cópia instalada.
+4. Conferir se há commits aguardando push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
