@@ -43,7 +43,7 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.4.5"
+APP_VERSION = "1.4.6"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"

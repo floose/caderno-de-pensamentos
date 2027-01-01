@@ -4,6 +4,19 @@ Registro das funcionalidades por versão do Caderno. As versões do aplicativo p
 
 O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos". Escreva essa parte em linguagem simples; o restante fica só neste arquivo.
 
+## 1.4.6 — pacote sem dados do computador
+
+- **Mais privacidade ao compartilhar o aplicativo.** O pacote deixa de incluir o nome de usuário e as pastas do Mac em que foi montado. Suas bases, notas e senhas nunca fizeram parte dele.
+
+### Detalhes técnicos
+
+- Desde a 1.4.4, o `direct_url.json` do PyNaCl recompilado levava ao `.app` o caminho local da wheel. `scripts/package_privacy.py` retira esse registro antes da assinatura e interrompe a build se encontrar a pasta pessoal ou a do projeto no app, inclusive em ZIPs e nos módulos comprimidos do executável.
+- Os ZIPs 1.4.4 e 1.4.5 não devem ser compartilhados.
+- O README descreve os limites e a capacidade de cada base e deixa os hashes do pacote para este arquivo.
+- Cofre, criptografia e interface não mudaram.
+- Suíte completa: 406 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados. Argon2id no pacote (3 amostras): mediana de 0,303 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida, arm64 e nenhum caminho pessoal. Probe gráfico do App Sandbox aprovado. Aceite manual da cópia instalada pendente.
+- ZIP local: `build/v1.4.6/Caderno-1.4.6-arm64.zip`. SHA-256: `ed8756bc15f244b7fa142673b7d0da77681d32a3e66bedd154c9c8d59f33b6fd`. Fonte: `76a321aae8b5d28bcce9d64f250c403b9204a26ee8ac27c909a9d8020d9e4889`, montada antes do commit desta versão.
+
 ## 1.4.5 — troca de senha
 
 - **Alterar senha:** com a base aberta, use o botão **Alterar senha…** na barra lateral. O Caderno pede a senha atual e a nova, duas vezes. A base continua aberta na mesma nota.

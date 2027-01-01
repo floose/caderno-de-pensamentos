@@ -1,14 +1,10 @@
-# Caderno de Pensamentos 1.4.5
+# Caderno de Pensamentos 1.4.6
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)). A versão 1.4.6 retira do pacote os caminhos do computador em que foi montado. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
 
 ## Instalar no Mac
 
-O pacote arm64 1.4.5 foi montado. Suíte completa: 404 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também troca a senha pela interface. Argon2id no pacote (3 amostras): mediana de 0,307 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
-
-SHA-256 do ZIP local: `52b8cc216031b3ef6398add978014c4e39ef602e293b366c9f791d8d65870339`. Fonte: `42ee0b7ca450b0a4a51acc8c41e01d2c96da208cffc5ba75310a15378b04d11d`.
-
-1. Na raiz do projeto, localize `build/v1.4.5/Caderno-1.4.5-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+1. Na raiz do projeto, localize `build/v1.4.6/Caderno-1.4.6-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
 2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
 3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
 
@@ -66,6 +62,44 @@ Copie uma imagem no macOS e use **Colar imagem** ou **⌘V** no corpo da nota. A
 
 Exporte um backup para outra localização e teste a restauração em um destino novo. Guarde a senha correspondente a cada cópia. A senha é necessária para recuperar o conteúdo. Evite editar a mesma base em duas versões do aplicativo.
 
+### Limites e capacidade de cada base
+
+Cada base tem quatro limites. Vale o que for atingido primeiro:
+
+| Limite | Valor | O que conta |
+|---|---|---|
+| Conteúdo | 100 MB | Títulos, textos e imagens |
+| Imagens | 256 por base, até 8 MiB e 12 milhões de pixels cada | Soma de todas as notas |
+| Itens internos | 100.000 | Cada nota usa 11, mais 1 por etiqueta |
+| Estrutura | 10 MiB | Datas, identificadores, etiquetas e outros metadados |
+
+Na prática:
+
+- O aplicativo ainda não mostra quanto da base está em uso. Se um limite for ultrapassado, ele recusa o salvamento, preserva o arquivo anterior e mantém o rascunho no editor.
+- Ao passar do limite de itens internos, o aviso é genérico e não cita a causa.
+- Fotos de 4032 × 3024 pixels, comuns em celulares, passam do limite por pouco. Reduza-as antes de anexar.
+- Prefira anexar o arquivo de uma foto a colá-la. A imagem colada é convertida para PNG e ocupou de 7 a 8 vezes mais que o JPEG nos testes.
+
+**Por que 100 MB bastam para um caderno de texto**
+
+As estimativas abaixo usam o codificador real do cofre e conteúdo sintético; fotos reais variam.
+
+| Conteúdo | Quanto cabe em uma base |
+|---|---|
+| Só texto | 14 a 15 milhões de palavras, ou cerca de 190 livros de 75 mil palavras |
+| Notas com 2 etiquetas | até 7.691 (9.090 sem etiquetas) |
+| Capturas de tela simples (0,1 a 0,3 MB) | 256, pelo limite de quantidade |
+| Fotos JPEG reduzidas (0,8 MB) | cerca de 125 |
+| Fotos JPEG de 12 MP (3 MB) | cerca de 32 |
+| Imagens de 8 MiB | 11 |
+
+- **Texto:** a 1.000 palavras por dia, encher os 100 MB levaria cerca de 40 anos.
+- **Uso misto:** 2.000 notas de 300 palavras ocupam cerca de 4 MB. Ainda cabem 256 imagens de até 0,37 MB cada.
+- **Muitas notas curtas:** o número de notas acaba antes do espaço. Com 2 etiquetas em cada, uma nota por dia leva cerca de 21 anos para atingir o limite; cinco por dia, cerca de 4 anos.
+- **Muitas fotos:** aqui os 100 MB pesam. Reduza as imagens ou divida o conteúdo em mais de uma base; cada uma tem seus próprios limites.
+
+O teto também mantém o aplicativo ágil: cada salvamento regrava a base inteira, e bases maiores exigem mais tempo e memória.
+
 ## Testar e empacotar
 
 Na raiz do projeto, com Python 3.13, Tkinter e ferramentas de desenvolvimento do macOS disponíveis, prepare o ambiente:
@@ -84,14 +118,14 @@ Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os m
 Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
 
 ```sh
-export CADERNO_BUILD_DIR=build/v1.4.5
+export CADERNO_BUILD_DIR=build/v1.4.6
 scripts/build_macos_app.command
-ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.5-arm64.zip"
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.6-arm64.zip"
 ```
 
-Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.5/Validar-no-Mac.txt`.
+Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.6/Validar-no-Mac.txt`.
 
-Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.5` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.6` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 
 ## Referências
 

@@ -10,6 +10,12 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
+## Versão 1.4.6 · privacidade do pacote
+
+- Integrada à `main`. Pacote: `build/v1.4.6/Caderno-1.4.6-arm64.zip`; roteiro: `build/v1.4.6/Validar-no-Mac.txt`. SHA-256: `ed8756bc15f244b7fa142673b7d0da77681d32a3e66bedd154c9c8d59f33b6fd`. Fonte: `76a321aae8b5d28bcce9d64f250c403b9204a26ee8ac27c909a9d8020d9e4889`.
+- `scripts/package_privacy.py` retira o `direct_url.json` e interrompe a build se houver caminho pessoal no app. Os ZIPs 1.4.4 e 1.4.5 contêm esse caminho e não devem ser compartilhados.
+- Suíte completa: 406 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados. Argon2id no pacote (3 amostras): mediana de 0,303 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida, arm64 e nenhum caminho pessoal. Probe gráfico do App Sandbox aprovado. Aceite manual da cópia instalada pendente.
+
 ## Versão 1.4.5 · troca de senha
 
 - Integrada à `main`. Pacote arm64: `build/v1.4.5/Caderno-1.4.5-arm64.zip`; roteiro de aceite: `build/v1.4.5/Validar-no-Mac.txt`. SHA-256 do ZIP: `52b8cc216031b3ef6398add978014c4e39ef602e293b366c9f791d8d65870339`. Fonte do manifesto: `42ee0b7ca450b0a4a51acc8c41e01d2c96da208cffc5ba75310a15378b04d11d`, commit `0cece30`.
@@ -95,7 +101,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 ## Git e organização
 
 - Branch ativa `main`. Conferir com `git status -sb` se há commits aguardando push.
-- A build atual fica em `build/v1.4.5/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
+- A build atual fica em `build/v1.4.6/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
 
@@ -120,7 +126,7 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 ## Retomada
 
-1. Conferir branch e estado do Git. O ZIP 1.4.5 está em `build/v1.4.5/Caderno-1.4.5-arm64.zip`; usar `build/v1.4.5/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
+1. Conferir branch e estado do Git. O ZIP 1.4.6 está em `build/v1.4.6/Caderno-1.4.6-arm64.zip`; usar `build/v1.4.6/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. Resultados da v1.4.5 na seção da versão; falta o aceite manual da cópia instalada.
+3. Resultados da v1.4.6 na seção da versão; falta o aceite manual da cópia instalada.
 4. Conferir se há commits aguardando push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
