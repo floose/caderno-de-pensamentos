@@ -2135,3 +2135,44 @@ def test_long_titles_are_shortened_with_ellipsis_only_when_needed():
     assert ui.ellipsize("Curto", 5, len) == "Curto"
     assert ui.ellipsize("Um título longo", 10, len) == "Um título…"
     assert ui.ellipsize("Um título longo", 4, len) == "Um…"
+
+
+@pytest.mark.parametrize("fields, problem", [
+    (("", "nova", "nova"), "atual"),
+    (("atual", "", ""), "nova senha"),
+    (("atual", "nova", "outra"), "confirmação"),
+    (("sênha", "se\u0302nha", "se\u0302nha"), "diferente"),
+    (("atual", "nova", "nova"), None),
+])
+def test_password_change_fields_are_checked_before_reaching_the_vault(fields, problem):
+    message = ui.password_change_problem(*fields)
+    assert message is None if problem is None else problem in message
+
+
+@pytest.mark.parametrize("failure, expected, alerts", [
+    (None, None, 0),
+    (ui.AuthenticationError("x"), "incorreta", 0),
+    (ui.DurabilityUncertainError("x"), None, 1),
+    (ValueError("x"), "inválida", 0),
+    (OSError("x"), "anterior continua valendo", 0),
+])
+def test_password_change_explains_each_outcome(monkeypatch, failure, expected, alerts):
+    """Gravação incerta conta como troca feita: a senha nova já protege o arquivo visível."""
+    app = bare_app()
+    app.session = Mock()
+    app.session.change_password.side_effect = failure
+    alert = Mock()
+    monkeypatch.setattr(ui, "show_alert", alert)
+    message = app._try_password_change("atual", "nova")
+    assert message is None if expected is None else expected in message
+    assert alert.call_count == alerts
+
+
+def test_password_change_respects_pending_draft_cancellation(monkeypatch):
+    app = bare_app()
+    app.session = Mock()
+    app._confirm_pending_changes = Mock(return_value=False)
+    ask = Mock()
+    monkeypatch.setattr(ui, "ask_password_change", ask)
+    assert app.change_password() is False
+    ask.assert_not_called()

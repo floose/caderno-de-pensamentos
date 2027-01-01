@@ -45,6 +45,7 @@ def _run_ui_flow(profile: Path) -> None:
         _run_smoke_stage("coleção duplicada", lambda: _reject_duplicate_collection(app))
         _run_smoke_stage("fechar com rascunho", lambda: _exercise_focus_close(app))
         app.unlock(vault_path)
+        _run_smoke_stage("alterar senha", lambda: _exercise_password_change(app, vault_path))
         _exercise_backup_buttons(app, vault_path)
         _close_and_reopen_vault(app, vault_path)
         _run_smoke_stage("marca visível após reabertura", lambda: _exercise_sidebar_brand(app))
@@ -352,6 +353,41 @@ def _assert_actions_visible_at_minimum_size(app) -> None:
         app.toggle_body_preview()
     root.geometry(geometry)
     root.update()
+
+
+def _exercise_password_change(app, vault_path: Path) -> None:
+    """Recusa a senha errada na própria janela, troca e volta à senha usada no restante do fluxo."""
+    original, changed = "synthetic-package-ui-password", "synthetic-changed-ui-password"
+    entry_id, alerts, old_alert = app.active_entry_id, [], ui.show_alert
+    ui.show_alert = lambda *args: alerts.append(args[1])
+
+    def submit(current, new, rejected_first=False):
+        dialog = next(child for child in app.root.winfo_children()
+                      if isinstance(child, tk.Toplevel) and child.title() == "Alterar senha")
+        fields = [child for child in dialog.winfo_children()[0].winfo_children()
+                  if isinstance(child, tk.Entry)]
+        before = vault_path.read_bytes()
+        attempts = [("senha errada", new)] if rejected_first else []
+        for values in (*attempts, (current, new)):
+            assert dialog.winfo_exists() and vault_path.read_bytes() == before
+            for field, value in zip(fields, (*values, values[1])):
+                assert field.cget("show") == "•"
+                field.delete(0, "end")
+                field.insert(0, value)
+            fields[-1].event_generate("<Return>", when="now")
+        assert not dialog.winfo_exists()
+
+    try:
+        app.root.after(200, lambda: submit(original, changed, rejected_first=True))
+        app.change_password_button.invoke()
+        assert alerts == ["Senha alterada"] and app.active_entry_id == entry_id
+        open_vault(vault_path, changed).close()
+        app.root.after(200, lambda: submit(changed, original))
+        app.change_password_button.invoke()
+        assert len(alerts) == 2
+    finally:
+        ui.show_alert = old_alert
+    open_vault(vault_path, original).close()
 
 
 def _exercise_backup_buttons(app, vault_path: Path) -> None:

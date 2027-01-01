@@ -427,11 +427,12 @@ def test_post_replace_directory_fsync_failure_updates_session(tmp_path, monkeypa
     session = api.create_vault(target, "password", fixture_snapshot())
     original_snapshot = session.snapshot
     monkeypatch.setattr(api, "new_key", lambda password: (b"t" * 16, b"n" * 32))
+    monkeypatch.setattr(api, "password_matches", lambda *_args: True)
     monkeypatch.setattr(api, "_sync_parent", lambda path: (_ for _ in ()).throw(
         api.DurabilityUncertainError("simulated directory fsync failure")
     ))
     with pytest.raises(api.DurabilityUncertainError):
-        session.change_password("new password")
+        session.change_password("password", "new password")
     assert target.read_bytes() == b"nnnn"
     assert session.snapshot == original_snapshot
     assert session._key == b"n" * 32
@@ -488,7 +489,7 @@ def test_encrypted_backup_and_restore_copy_ciphertext_without_plaintext(tmp_path
     assert source.read_bytes() == original_ciphertext
     assert stat.S_IMODE(backup.stat().st_mode) == 0o600
     assert b"synthetic-backup-marker" not in backup.read_bytes()
-    session.change_password("synthetic new password")
+    session.change_password("synthetic old password", "synthetic new password")
     restored = api.restore_backup(backup, restored_path, "synthetic old password")
     assert restored.path == restored_path
     assert restored.snapshot == snapshot
@@ -746,7 +747,7 @@ def test_crypto_backend_changes_password_and_preserves_snapshot(tmp_path):
     original = fixture_snapshot()
     target = tmp_path / "password-change.cpv"
     session = create_vault(target, "senha antiga", original)
-    session.change_password("senha nova")
+    session.change_password("senha antiga", "senha nova")
     session.close()
 
     with pytest.raises(AuthenticationError):
@@ -755,6 +756,26 @@ def test_crypto_backend_changes_password_and_preserves_snapshot(tmp_path):
     assert reopened.snapshot.document == original.document
     assert reopened.snapshot.attachments == original.attachments
     reopened.close()
+
+
+@pytest.mark.parametrize("current, new, error", [
+    ("senha errada", "senha nova", AuthenticationError),
+    ("", "senha nova", AuthenticationError),
+    ("senha atual", "", ValueError),
+])
+def test_rejected_password_change_writes_nothing(tmp_path, current, new, error):
+    """Sessão aberta não dispensa a senha atual; a recusa mantém arquivo e sessão utilizáveis."""
+    from caderno.vault.api import create_vault, open_vault
+
+    target = tmp_path / "recusada.cpv"
+    session = create_vault(target, "senha atual", fixture_snapshot())
+    before = target.read_bytes()
+    with pytest.raises(error):
+        session.change_password(current, new)
+    assert target.read_bytes() == before
+    session.save(session.snapshot)
+    session.close()
+    open_vault(target, "senha atual").close()
 
 
 def test_crypto_backend_replace_failure_preserves_original_and_cleans_temp(tmp_path, monkeypatch):
@@ -837,12 +858,13 @@ def test_closed_session_rejects_operations_before_kdf(tmp_path, monkeypatch):
     session.close()
     kdf_calls = []
     monkeypatch.setattr(api, "new_key", lambda password: kdf_calls.append(password))
+    monkeypatch.setattr(api, "password_matches", lambda *args: kdf_calls.append(args))
     with pytest.raises(RuntimeError):
         _ = session.snapshot
     with pytest.raises(RuntimeError):
         session.save(fixture_snapshot())
     with pytest.raises(RuntimeError):
-        session.change_password("não derivar")
+        session.change_password("senha de teste", "não derivar")
     assert kdf_calls == []
 
 

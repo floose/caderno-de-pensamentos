@@ -22,7 +22,7 @@ if __package__:
         thumbnail_for_bytes,
     )
     from .vault import (
-        CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
+        AuthenticationError, CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
     )
 else:
@@ -37,13 +37,13 @@ else:
         thumbnail_for_bytes,
     )
     from vault import (
-        CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
+        AuthenticationError, CapacityExceededError, DurabilityUncertainError, VaultSession, VaultSnapshot,
         create_vault, open_vault, restore_backup as restore_vault_backup,
     )
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.4.4"
+APP_VERSION = "1.4.5"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
@@ -56,6 +56,10 @@ BASE_FOLDER_NOTE = (
     "Ao criar ou escolher uma base, selecione a pasta onde ela fica ou ficará guardada. "
     "A permissão vale para essa pasta e suas subpastas, e pode ser pedida de novo "
     "ao reabrir o aplicativo.",
+)
+PASSWORD_CHANGE_NOTE = (
+    "A base será protegida pela nova senha. Backups e cópias antigas continuam abrindo com a "
+    "senha anterior. Não há como recuperar uma senha esquecida."
 )
 WORD_PATTERN = re.compile(r"[^\W_]+(?:[-'’‑][^\W_]+)*")
 APP_ICON_PATH = Path(__file__).with_name("assets") / "icon.png"
@@ -148,6 +152,7 @@ class UILayout:
     password_dialog_size: tuple
     password_dialog_padding: int
     password_prompt_wrap: int
+    password_change_dialog_width: int
     alert_dialog_size: tuple
     alert_dialog_padding: int
     text_dialog_size: tuple
@@ -275,7 +280,7 @@ THEME = UITheme(
         state_description_padding=(7, 15), state_action_padding=5,
         state_note_padding=(22, 4), welcome_title_padding=(9, 4), welcome_bottom_padding=24,
         password_dialog_size=(480, 300), password_dialog_padding=24,
-        password_prompt_wrap=380,
+        password_prompt_wrap=380, password_change_dialog_width=480,
         alert_dialog_size=(460, 220), alert_dialog_padding=24,
         text_dialog_size=(480, 260), text_dialog_padding=24,
         path_dialog_size=(720, 520), path_dialog_padding=20,
@@ -292,6 +297,21 @@ THEME = UITheme(
         focus_letter_page_vertical_padding=48,
     ),
 )
+
+
+def make_password_field(parent, label: str) -> tk.Entry:
+    """Cria um rótulo e um campo que oculta a senha digitada."""
+    tk.Label(
+        parent, text=label, bg=THEME.state_panel, fg=THEME.ink, font=THEME.font_label,
+    ).pack(anchor="w", pady=(0, 5))
+    entry = tk.Entry(
+        parent, show="•", bg=THEME.panel, fg=THEME.ink,
+        insertbackground=THEME.green, highlightbackground=THEME.field_border,
+        highlightcolor=THEME.green, highlightthickness=THEME.layout.highlight_thickness,
+        relief="flat", font=THEME.font_body,
+    )
+    entry.pack(fill="x", ipady=7)
+    return entry
 
 
 class PasswordDialog:
@@ -327,17 +347,7 @@ class PasswordDialog:
             panel, text=prompt, bg=THEME.state_panel, fg=THEME.muted,
             font=THEME.font_body, wraplength=layout.password_prompt_wrap, justify="left",
         ).pack(anchor="w", pady=(0, 18))
-        tk.Label(
-            panel, text="Senha", bg=THEME.state_panel,
-            fg=THEME.ink, font=THEME.font_label,
-        ).pack(anchor="w", pady=(0, 5))
-        self.password_entry = tk.Entry(
-            panel, show="•", bg=THEME.panel, fg=THEME.ink,
-            insertbackground=THEME.green, highlightbackground=THEME.field_border,
-            highlightcolor=THEME.green, highlightthickness=THEME.layout.highlight_thickness,
-            relief="flat", font=THEME.font_body,
-        )
-        self.password_entry.pack(fill="x", ipady=7)
+        self.password_entry = make_password_field(panel, "Senha")
         self.password_entry.bind("<Return>", self._submit_event)
         self._build_actions(panel, submit_label)
 
@@ -384,6 +394,119 @@ def ask_password(parent, title: str, prompt: str, submit_label: str) -> str | No
     dialog = PasswordDialog(parent, title, prompt, submit_label)
     parent.wait_window(dialog.window)
     return dialog.result
+
+
+class PasswordChangeDialog:
+    """Pede a senha atual e a nova; continua aberta, com o motivo, enquanto a troca for recusada."""
+
+    def __init__(self, parent, change):
+        """`change(atual, nova)` tenta a troca e devolve None ou o texto do erro."""
+        self.changed = False
+        self._change = change
+        self.window = tk.Toplevel(parent)
+        self.window.withdraw()
+        self.window.title("Alterar senha")
+        self.window.configure(bg=THEME.paper)
+        self.window.resizable(False, False)
+        self.window.transient(parent)
+        self._build_content()
+        self.window.bind("<Return>", self._submit_event)
+        self.window.bind("<Escape>", self._cancel_event)
+        self.window.protocol("WM_DELETE_WINDOW", self.cancel)
+        self.window.update_idletasks()
+        width = THEME.layout.password_change_dialog_width
+        height = self.window.winfo_reqheight()
+        x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
+        y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
+        self.window.geometry(f"{width}x{height}+{x}+{y}")
+        self.window.deiconify()
+        self.window.grab_set()
+        self.window.after_idle(self.current_entry.focus_set)
+
+    def _build_content(self):
+        layout = THEME.layout
+        wrap = layout.password_change_dialog_width - 2 * (18 + layout.password_dialog_padding)
+        panel = tk.Frame(
+            self.window, bg=THEME.state_panel, padx=layout.password_dialog_padding, pady=16,
+        )
+        panel.pack(fill="both", expand=True, padx=18, pady=18)
+        tk.Label(
+            panel, text="Alterar senha", bg=THEME.state_panel,
+            fg=THEME.state_title, font=THEME.font_heading,
+        ).pack(anchor="w", pady=(0, 8))
+        tk.Label(
+            panel, text=PASSWORD_CHANGE_NOTE, bg=THEME.state_panel, fg=THEME.muted,
+            font=THEME.font_body, wraplength=wrap, justify="left",
+        ).pack(anchor="w", pady=(0, 14))
+        self.current_entry = make_password_field(panel, "Senha atual")
+        tk.Frame(panel, bg=THEME.state_panel, height=12).pack()
+        self.new_entry = make_password_field(panel, "Nova senha")
+        tk.Frame(panel, bg=THEME.state_panel, height=12).pack()
+        self.confirmation_entry = make_password_field(panel, "Confirmar nova senha")
+        # Duas linhas reservadas: a janela não muda de tamanho quando um erro aparece.
+        self.message = tk.Label(
+            panel, text="", bg=THEME.state_panel, fg=THEME.calendar_count, height=2,
+            font=THEME.font_label, wraplength=wrap, justify="left", anchor="nw",
+        )
+        self.message.pack(fill="x", pady=(8, 0))
+        self._build_actions(panel)
+
+    def _build_actions(self, parent):
+        actions = tk.Frame(parent, bg=THEME.state_panel)
+        actions.pack(fill="x", pady=(8, 0))
+        self.submit_button = make_button(
+            actions, "Alterar senha", "primary", pady=8, command=self.submit,
+        )
+        self.submit_button.pack(side="right")
+        make_button(
+            actions, "Cancelar  Esc", "secondary", pady=8, command=self.cancel,
+        ).pack(side="right", padx=(0, 8))
+
+    def _submit_event(self, _event=None):
+        self.submit()
+        return "break"
+
+    def _cancel_event(self, _event=None):
+        self.cancel()
+        return "break"
+
+    def submit(self):
+        """Confere os campos, tenta a troca e só fecha se ela for concluída."""
+        current, new = self.current_entry.get(), self.new_entry.get()
+        error = password_change_problem(current, new, self.confirmation_entry.get())
+        if error is None:
+            self.message.configure(text="Alterando a senha…", fg=THEME.muted)
+            self.window.update_idletasks()
+            error = self._change(current, new)
+        if error is not None:
+            self.message.configure(text=error, fg=THEME.calendar_count)
+            return
+        self.changed = True
+        self.window.destroy()
+
+    def cancel(self):
+        self.window.destroy()
+
+
+def password_change_problem(current: str, new: str, confirmation: str) -> str | None:
+    """Aponta o que impede a troca antes de acionar o cofre; None se os campos estiverem certos."""
+    if not current:
+        return "Digite a senha atual."
+    if not new:
+        return "Digite a nova senha."
+    if new != confirmation:
+        return "A confirmação não é igual à nova senha."
+    # O cofre normaliza em NFC: grafias Unicode diferentes podem ser a mesma senha.
+    if unicodedata.normalize("NFC", new) == unicodedata.normalize("NFC", current):
+        return "A nova senha precisa ser diferente da atual."
+    return None
+
+
+def ask_password_change(parent, change) -> bool:
+    """Mostra a troca de senha e informa se ela foi concluída."""
+    dialog = PasswordChangeDialog(parent, change)
+    parent.wait_window(dialog.window)
+    return dialog.changed
 
 
 class AlertDialog:
@@ -1924,7 +2047,7 @@ class CadernoApp:
         self.editor_metadata_ready = False
         _set_button_state(self.new_entry_button, "disabled")
         _set_button_state(self.collection_add_button, "disabled")
-        for name in ("backup_button", "restore_backup_button"):
+        for name in ("backup_button", "restore_backup_button", "change_password_button"):
             button = getattr(self, name, None)
             if button is not None:
                 _set_button_state(button, "disabled")
@@ -1952,6 +2075,7 @@ class CadernoApp:
         for button, padding in (
             (getattr(self, "backup_button", None), (8, 0)),
             (getattr(self, "restore_backup_button", None), (6, 0)),
+            (getattr(self, "change_password_button", None), (6, 0)),
         ):
             if button is not None:
                 _set_button_state(button, "normal")
@@ -3690,6 +3814,38 @@ class CadernoApp:
         self._remember_path(destination)
         return True
 
+    def change_password(self):
+        """Troca a senha da base aberta, após resolver o rascunho, sem fechar a nota."""
+        if self.session is None or not self._confirm_pending_changes():
+            return False
+        if not ask_password_change(self.root, self._try_password_change):
+            return False
+        show_alert(
+            self.root, "Senha alterada",
+            "Use a nova senha na próxima vez que abrir esta base. Exporte um backup novo: "
+            "os anteriores continuam com a senha antiga.",
+        )
+        return True
+
+    def _try_password_change(self, current: str, new: str) -> str | None:
+        """Devolve None se a nova senha já vale ou o motivo da recusa."""
+        try:
+            self.session.change_password(current, new)
+        except AuthenticationError:
+            return "A senha atual está incorreta. Nada foi alterado."
+        except DurabilityUncertainError:
+            show_alert(
+                self.root, "Senha alterada com gravação incerta",
+                "A nova senha já vale, mas o macOS não confirmou a gravação no disco. "
+                "Mantenha a base aberta e exporte um backup agora.",
+            )
+        except ValueError:
+            return "A nova senha é longa demais ou inválida. Nada foi alterado."
+        except Exception:
+            return ("Não foi possível concluir a troca. A senha anterior continua valendo; "
+                    "se ela não abrir a base, use a nova.")
+        return None
+
     def _choose_backup_path(self, mode, purpose, reference_path=None):
         profile = os.environ.get("CADERNO_UI_TEST_PROFILE")
         initialdir = Path(profile) if profile else Path(reference_path or self.session.path).parent
@@ -3776,8 +3932,9 @@ def build_sidebar(parent: tk.Widget, app: CadernoApp) -> None:
         sidebar, NEW_ENTRY_LABEL, "primary", pady=11, command=app.new_entry, state="disabled",
     )
     app.new_entry_button.pack(fill="x", pady=(0, 20))
-    build_collections(sidebar, app)
+    # Os controles da base reservam espaço antes: muitas coleções não podem escondê-los.
     build_sidebar_status(sidebar, app)
+    build_collections(sidebar, app)
 
 
 def build_brand(parent: tk.Widget) -> None:
@@ -3853,6 +4010,10 @@ def build_sidebar_status(parent: tk.Widget, app: CadernoApp) -> None:
     app.restore_backup_button = make_button(
         status, "Restaurar backup…", "secondary", pady=7,
         command=app.restore_backup, state="disabled",
+    )
+    app.change_password_button = make_button(
+        status, "Alterar senha…", "secondary", pady=7,
+        command=app.change_password, state="disabled",
     )
     app.close_button = make_button(
         status, "Fechar base", "secondary", pady=7, command=app.close_vault,

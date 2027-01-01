@@ -16,6 +16,15 @@ Antes de alterar o projeto, leia [`MEMORIA_DO_PROJETO.md`](MEMORIA_DO_PROJETO.md
 - Sempre que o usuário pedir, atualize a janela de novidades do app (link da versão, no canto superior direito). O texto vem do [`CHANGELOG.md`](CHANGELOG.md): escreva em linguagem simples, na seção da versão atual e antes de `### Detalhes técnicos`; hashes, commits e resultados de build ficam depois desse título. Confira a janela pela fonte. O `.app` só recebe o texto novo numa nova build, que também depende de autorização. Ao preparar uma versão sem novidades escritas, lembre o usuário, pois a build será recusada.
 - Não altere a interface durante o trabalho do cofre criptográfico, salvo solicitação explícita de integração.
 
+## Privacidade durante testes e diagnósticos
+
+Tudo o que um comando exibe, inclusive imagens, entra na conversa com o agente e pode ficar no histórico dela.
+
+- Capture somente a janela de teste, pelo identificador dela (`screencapture -l`). Nunca capture a tela inteira nem uma região: outro aplicativo, ou o Caderno em uso com notas reais, pode estar na frente.
+- Antes de abrir janelas de teste ou capturar imagens, avise o usuário e espere a confirmação. Peça que feche aplicativos sensíveis e não digite durante o ensaio, pois a janela pode tomar o foco do teclado.
+- Não liste nem leia pastas pessoais, relatórios do sistema, contas ou credenciais sem explicar antes o motivo e o que será exibido. Restrinja a saída ao necessário.
+- Se algo pessoal for exposto, pare, informe imediatamente o que foi visto e onde pode ter ficado gravado, e não repita o conteúdo.
+
 ## Segurança do cofre
 
 - Não invente primitivas criptográficas. Siga a decisão vigente em [`Decisao_de_arquitetura_cofre.md`](Decisao_de_arquitetura_cofre.md) e o plano/revisão em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).

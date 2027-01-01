@@ -37,7 +37,7 @@ def main() -> None:
         assert session.snapshot.document["entries"][0]["title"] == "Criada"
         session.save(_snapshot("Editada"))
         session.export_backup(backup)
-        session.change_password(NEW_PASSWORD)
+        session.change_password(OLD_PASSWORD, NEW_PASSWORD)
         session.close()
         try:
             open_vault(path, OLD_PASSWORD)

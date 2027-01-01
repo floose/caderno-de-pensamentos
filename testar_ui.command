@@ -31,9 +31,9 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4.4}"
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4.5}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4.4 scripts/build_macos_app.command --build-only.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4.5 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
@@ -122,9 +122,10 @@ fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
 printf 'Passe o mouse sobre Criar base e Escolher base. Os controles ativos devem mostrar a mão do macOS e realçar suavemente; os desativados ficam com a seta. Novo texto deve ficar neutro até abrir a base. Confira a mão sobre a contagem vermelha clicável do calendário. No corpo da nota, confira o cursor de texto em I.\n'
+printf 'Novidades da 1.4.5, alterar senha: com uma base sintética aberta, clique em Alterar senha…, acima de Fechar base. Digite a senha atual errada: a janela deve avisar e continuar aberta. Teste também confirmação diferente e nova senha igual à atual. Cancele: nada deve mudar. Troque de verdade: a nota deve continuar aberta. Feche a base: a senha antiga deve ser recusada e a nova deve abrir, com notas e imagens iguais. Um backup exportado antes da troca deve abrir com a senha antiga. Com rascunho não salvo, o app deve perguntar antes. Com muitas coleções e a janela no menor tamanho, os quatro botões da base devem continuar visíveis.\n'
 printf 'Novidades da 1.4.4, desempenho: abra uma base; depois da senha, a espera deve ser bem menor que na 1.4.3 (menos de 1 segundo numa base comum em Apple Silicon). Uma senha errada ainda deve ser recusada. Salve, feche e abra de novo: notas e imagens devem continuar iguais. Se a abertura ainda levar cerca de 2 segundos, rode scripts/build_pynacl.command --install.\n'
-printf 'Novidades da 1.4.4, link da versão: passe o mouse sobre Versão 1.4.4, no canto superior direito; o texto deve ficar sublinhado, com a mão do macOS. Clique: a janela Novidades da versão 1.4.4 deve começar por esta versão e rolar até a 1.0, sem hashes nem dados de build. Feche com Escape, com Fechar e com o botão vermelho. Repita sem base e com um rascunho não salvo, que deve continuar intacto. Use Tab até o link e Enter para abrir pelo teclado.\n'
-printf 'Novidades da 1.4.3, entrada: confira Versão 1.4.4 à direita, Caderno de pensamentos na barra lateral e Seu arquivo pessoal destacado. Sem base aberta não deve haver contadores, busca, filtros nem calendário. Escolher base e Criar base ficam lado a lado, com a mesma largura; abaixo, o texto explica por que o Caderno pede uma pasta. Repita com a janela no menor tamanho.\n'
+printf 'Novidades da 1.4.4, link da versão: passe o mouse sobre Versão 1.4.5, no canto superior direito; o texto deve ficar sublinhado, com a mão do macOS. Clique: a janela Novidades da versão 1.4.5 deve começar por esta versão e rolar até a 1.0, sem hashes nem dados de build. Feche com Escape, com Fechar e com o botão vermelho. Repita sem base e com um rascunho não salvo, que deve continuar intacto. Use Tab até o link e Enter para abrir pelo teclado.\n'
+printf 'Novidades da 1.4.3, entrada: confira Versão 1.4.5 à direita, Caderno de pensamentos na barra lateral e Seu arquivo pessoal destacado. Sem base aberta não deve haver contadores, busca, filtros nem calendário. Escolher base e Criar base ficam lado a lado, com a mesma largura; abaixo, o texto explica por que o Caderno pede uma pasta. Repita com a janela no menor tamanho.\n'
 printf 'Novidades da 1.4.3, salvar: em uma nota longa, pressione ⌃⌘L (Control + Command + L); a escrita deve expandir já em Modo Carta. Role até o meio, selecione um trecho e pressione ⌘S: modo, folha, seleção, cursor e rolagem não devem mudar, e ⌘Z ainda deve desfazer a última edição. ⌃⌘L alterna Carta e Largura ampla. Repita em Largura ampla, em Visualizar e no editor normal. ⌘N em Modo Carta deve abrir a nota nova também em Carta. Ao sair, título, coleção, imagens e texto devem voltar nessa ordem.\n'
 printf 'Novidades da 1.4.3, editor: na menor janela, Excluir nota, Descartar alterações e Salvar devem aparecer inteiros, inclusive em Visualizar e com uma imagem anexada. Sem imagens, a área mostra só Nenhuma imagem. Um título longo termina com reticências na lista. Abra uma nota e pressione ⌘Z sem editar: o texto não deve sumir.\n'
 printf 'Coleções na barra lateral: o + deve ficar centralizado com Coleções; ⌘K deve aparecer como atalho de busca rápida de coleções.\n'

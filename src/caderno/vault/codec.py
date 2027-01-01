@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import struct
@@ -72,6 +73,15 @@ def new_key(password: str) -> tuple[bytes, bytes]:
     """Gera salt aleatório e deriva a chave para uma nova gravação de cofre."""
     salt = os.urandom(SALT_BYTES)
     return salt, _derive(password, salt)
+
+
+def password_matches(password: str, salt: bytes, key: bytes) -> bool:
+    """Deriva a chave com o salt dado e a compara em tempo constante, sem ler o arquivo."""
+    try:
+        candidate = _derive(password, salt)
+    except ValueError:  # Vazia ou acima do limite: nunca protegeu um cofre.
+        return False
+    return hmac.compare_digest(candidate, key)
 
 
 def _manifest(snapshot: VaultSnapshot) -> bytes:

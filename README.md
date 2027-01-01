@@ -1,10 +1,10 @@
-# Caderno de Pensamentos 1.4.4
+# Caderno de Pensamentos 1.4.5
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
 
 ## Instalar no Mac
 
-O pacote arm64 1.4.4 foi montado e já traz a [otimização do cofre](#desempenho-do-cofre). Suíte completa: 390 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também abre a janela de novidades. Argon2id no pacote (3 amostras): mediana de 0,321 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
+A versão 1.4.5 está em teste na fonte e ainda não tem pacote. O pacote arm64 1.4.4 foi montado e já traz a [otimização do cofre](#desempenho-do-cofre). Suíte completa: 390 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também abre a janela de novidades. Argon2id no pacote (3 amostras): mediana de 0,321 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
 
 SHA-256 do ZIP local: `eb81d4256b419d6b3294fabfceefee921069fc6cabec817ed9fa7c149fb49680`. Fonte: `954efb0ac3d10009ac16e3bb2cd0da3e5ddab813a5cfb2be7a4996a9d807a889`.
 
@@ -62,6 +62,8 @@ Copie uma imagem no macOS e use **Colar imagem** ou **⌘V** no corpo da nota. A
 
 **Exportar nota** cria um arquivo Markdown na pasta da base, com o conteúdo atual do editor. O aplicativo pede confirmação e nunca substitui um arquivo existente. O `.md` fica fora da proteção do cofre; guarde-o em uma localização apropriada.
 
+**Alterar senha…**, na barra lateral, troca a senha da base aberta. O Caderno pede a senha atual, recriptografa o arquivo com uma chave nova e mantém a nota aberta. Backups e cópias antigas continuam abrindo com a senha anterior; exporte um backup novo depois da troca e, se a senha antiga foi exposta, apague as cópias que dependem dela.
+
 Exporte um backup para outra localização e teste a restauração em um destino novo. Guarde a senha correspondente a cada cópia. A senha é necessária para recuperar o conteúdo. Evite editar a mesma base em duas versões do aplicativo.
 
 ## Testar e empacotar
@@ -82,14 +84,14 @@ Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os m
 Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
 
 ```sh
-export CADERNO_BUILD_DIR=build/v1.4.4
+export CADERNO_BUILD_DIR=build/v1.4.5
 scripts/build_macos_app.command
-ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.4-arm64.zip"
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.5-arm64.zip"
 ```
 
 Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.4/Validar-no-Mac.txt`.
 
-Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.4` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.5` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 
 ## Referências
 

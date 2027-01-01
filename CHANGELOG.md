@@ -4,6 +4,18 @@ Registro das funcionalidades por versão do Caderno. As versões do aplicativo p
 
 O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos". Escreva essa parte em linguagem simples; o restante fica só neste arquivo.
 
+## 1.4.5 — troca de senha
+
+- **Alterar senha:** com a base aberta, use o botão **Alterar senha…** na barra lateral. O Caderno pede a senha atual e a nova, duas vezes. A base continua aberta na mesma nota.
+- **Atenção às cópias:** backups e cópias antigas continuam abrindo com a senha anterior. Exporte um backup novo depois da troca.
+- **Correção:** com muitas coleções, os botões da base não somem mais na janela pequena.
+
+### Detalhes técnicos
+
+- `VaultSession.change_password` passa a exigir a senha atual: deriva a chave com o salt da sessão e a compara em tempo constante antes de recriptografar com salt e chave novos. O formato CPV1 não mudou.
+- `caderno.vault` exporta `AuthenticationError`.
+- Pacote 1.4.5 ainda não montado.
+
 ## 1.4.4 — abertura mais rápida e menos memória
 
 - **Abrir uma base** ficou de cinco a seis vezes mais rápido: uma base comum abre em menos de meio segundo depois da senha.

@@ -10,8 +10,13 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-from .codec import MAX_FILE, _encrypt_prepared_file, _prepare_snapshot, decrypt_file, new_key
-from .model import ConcurrentModificationError, DurabilityUncertainError, InvalidVaultError, VaultSnapshot
+from .codec import (
+    MAX_FILE, _encrypt_prepared_file, _prepare_snapshot, decrypt_file, new_key, password_matches,
+)
+from .model import (
+    AuthenticationError, ConcurrentModificationError, DurabilityUncertainError, InvalidVaultError,
+    VaultSnapshot,
+)
 
 
 def _canonical(path) -> Path:
@@ -225,9 +230,16 @@ class VaultSession:
         """Persiste o snapshot com a chave atual, rejeitando revisões obsoletas."""
         self._store(snapshot, self._salt, self._key)
 
-    def change_password(self, new_password: str) -> None:
-        """Recriptografa com salt e chave novos; atualiza a sessão após gravar."""
+    def change_password(self, current_password: str, new_password: str) -> None:
+        """Confere a senha atual e recriptografa com salt e chave novos.
+
+        Senha atual errada levanta AuthenticationError e senha nova inválida, ValueError,
+        ambas antes de gravar. A conferência fica aqui para valer mesmo com a sessão já
+        desbloqueada. Cópias anteriores do arquivo continuam abrindo com a senha antiga.
+        """
         self._ensure_open()
+        if not password_matches(current_password, self._salt, self._key):
+            raise AuthenticationError("Senha atual incorreta")
         salt, key = new_key(new_password)
         self._store(self._snapshot, salt, key)
 

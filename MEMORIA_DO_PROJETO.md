@@ -10,6 +10,14 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
+## Em desenvolvimento: 1.4.5 · troca de senha
+
+- Branch `feature/v1.4.5-change-password`, sem commit nem pacote até o teste do usuário.
+- `change_password(atual, nova)` confere a senha atual no núcleo, não na UI, para valer mesmo com a sessão desbloqueada. Cópias anteriores continuam com a senha antiga; a janela avisa isso.
+- Auditoria de privacidade do histórico Git: nenhum segredo ou dado pessoal encontrado nos arquivos. Os metadados dos commits (e-mails e fuso horário) são conhecidos, e o usuário decidiu não reescrever o histórico.
+- Na barra lateral, os controles da base são empacotados antes das coleções para não sumirem na janela mínima.
+- Janelas de teste, capturas e diagnósticos seguem as regras de privacidade do [`AGENTS.md`](AGENTS.md): avisar e esperar confirmação antes.
+
 ## Versão 1.4.4 · desempenho e novidades no app
 
 - Integrada à `main` a partir de `feature/v1.4.4-performance`. Pacote arm64: `build/v1.4.4/Caderno-1.4.4-arm64.zip`; roteiro de aceite: `build/v1.4.4/Validar-no-Mac.txt`. SHA-256 do ZIP: `eb81d4256b419d6b3294fabfceefee921069fc6cabec817ed9fa7c149fb49680`. Fonte do manifesto: `954efb0ac3d10009ac16e3bb2cd0da3e5ddab813a5cfb2be7a4996a9d807a889`, commit `e3001aa`. Explicação e medições no [README](README.md#desempenho-do-cofre).
@@ -28,7 +36,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - No editor, as ações são empacotadas antes do corpo para continuarem visíveis na janela mínima. O ensaio `--integrado` confere isso e o salvamento em Modo Carta.
 - Pacote arm64: `build/v1.4.3/Caderno-1.4.3-arm64.zip`; roteiro de aceite: `build/v1.4.3/Validar-no-Mac.txt`. SHA-256 do ZIP: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte do manifesto: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`, commit `07c64b0`.
 - Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Ensaios de janela real `--integrado` e `--sessao` aprovados na fonte. Argon2id (3 amostras) teve mediana de 2,163 s. Aceite manual da cópia instalada pendente.
-- Inspeção do cofre (somente leitura): nenhum defeito encontrado no núcleo criptográfico; um leitor em C, escrito pela especificação, abriu um cofre sintético. Pendências para uma próxima versão, sem mudar o formato: criar base ou backup em exFAT falha porque a publicação usa hard link; falta de memória e erro de E/S durante a abertura viram "senha incorreta"; erros como `AuthenticationError` não são exportados por `caderno.vault`. O cofre de referência entrou na 1.4.4.
+- Inspeção do cofre (somente leitura): nenhum defeito encontrado no núcleo criptográfico; um leitor em C, escrito pela especificação, abriu um cofre sintético. Pendências para uma próxima versão, sem mudar o formato: criar base ou backup em exFAT falha porque a publicação usa hard link; falta de memória e erro de E/S durante a abertura viram "senha incorreta"; `ConcurrentModificationError` e `InvalidVaultError` não são exportados por `caderno.vault`. O cofre de referência entrou na 1.4.4, e `AuthenticationError` passou a ser exportado na 1.4.5.
 
 ## Candidata 1.4.1 · 2026-12-31
 
@@ -85,7 +93,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 
 ## Git e organização
 
-- Branch ativa `main`. Os commits locais desde a preparação da v1.4.1, incluindo a v1.4.3 e a v1.4.4, aguardam push.
+- Branch ativa `feature/v1.4.5-change-password`, criada da `main`. Os commits da `main` locais desde a preparação da v1.4.1, incluindo a v1.4.3 e a v1.4.4, aguardam push.
 - A build atual fica em `build/v1.4.4/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras

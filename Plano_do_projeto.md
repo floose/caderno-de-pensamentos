@@ -242,7 +242,7 @@ Os registros abaixo descrevem checkpoints anteriores. O estado vigente está em 
 3. [x] Organizar notas em coleções e hashtags; suportar rascunhos, favoritos persistentes, modo de foco e exibição de datas e horários.
 4. [x] Buscar, filtrar e ordenar notas; editor e visualização Markdown também foram implementados.
 5. [x] Anexar e visualizar imagens pela UI. Calendário implementado no código; smoke empacotado ainda não validado após a mudança para callbacks.
-6. [x] Completar backup/restauração v1; seguem pendentes troca de senha na interface, acessibilidade e aceite físico do fechamento do aplicativo.
+6. [x] Completar backup/restauração v1; a troca de senha na interface entrou na 1.4.5; seguem pendentes acessibilidade e aceite físico do fechamento do aplicativo.
 
 **Ponto de retomada — 2026-12-22:** a candidata `mvp-20261222` foi reconstruída e passou nos ensaios automatizados de sessão, integração Tk fonte/empacotado, capacidade e inicialização. O relatório [`RELATORIO_MVP_2026-12-22.md`](RELATORIO_MVP_2026-12-22.md) registra o pacote, as validações, ocorrências corrigidas e critérios restantes. Uso com dados particulares continua condicionado ao aceite global.
 

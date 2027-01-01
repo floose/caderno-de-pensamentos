@@ -85,7 +85,7 @@ O pacote `caderno.vault` não importa Tkinter nem `caderno.ui`; não exibe diál
 - `open_vault(path, password) -> VaultSession`
 - `session.snapshot -> VaultSnapshot`
 - `session.save(snapshot) -> None`
-- `session.change_password(new_password) -> None`
+- `session.change_password(current_password, new_password) -> None`; senha atual errada levanta `AuthenticationError` sem gravar
 - `session.export_backup(destination) -> Path`
 - `restore_backup(source, destination, password) -> VaultSession`
 - `session.close() -> None`

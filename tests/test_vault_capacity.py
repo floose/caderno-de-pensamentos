@@ -159,7 +159,7 @@ def test_rejected_password_change_keeps_bytes_and_previous_password(tmp_path, mo
         with monkeypatch.context() as limited:
             limited.setattr(codec, "MAX_PLAINTEXT", len(raw_records(original)) - 1)
             with pytest.raises(ValueError):
-                session.change_password("nova senha sintética")
+                session.change_password(PASSWORD, "nova senha sintética")
         assert target.read_bytes() == before
         assert (session._fingerprint, session._salt, session._key) == state
         assert list(tmp_path.glob(".cpvault-*")) == []
@@ -293,7 +293,7 @@ def test_real_capacity_boundary_save_password_backup_and_restore(tmp_path):
         session.save(boundary)
         session.export_backup(backup)
         assert backup.read_bytes() == target.read_bytes()
-        session.change_password("nova senha sintética")
+        session.change_password(PASSWORD, "nova senha sintética")
     finally:
         session.close()
     reopened = api.open_vault(target, "nova senha sintética")
