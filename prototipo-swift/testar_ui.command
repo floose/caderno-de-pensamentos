@@ -1,0 +1,62 @@
+#!/bin/sh
+
+# Testes e ensaio manual do Caderno em Swift, somente com dados sintéticos.
+#   ./testar_ui.command          roda os testes e abre o app a partir da fonte
+#   ./testar_ui.command --app    abre o aplicativo montado, com App Sandbox
+#   ./testar_ui.command --sem-janela    roda só os testes automáticos
+
+set -eu
+
+fail() {
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+PACKAGE=$(CDPATH= cd "$(dirname "$0")" >/dev/null 2>&1 && pwd)
+ROOT=$(dirname "$PACKAGE")
+MODE=${1:-}
+cd "$PACKAGE"
+export CADERNO_ICONE="$ROOT/src/caderno/assets/icon.png" CADERNO_CHANGELOG="$ROOT/CHANGELOG.md"
+
+[ -f "$ROOT/build/libsodium/lib/libsodium.a" ] || fail 'Rode antes scripts/build_libsodium.command.'
+if [ "$MODE" != "--app" ]; then
+    scripts/testar.command || fail 'Falha nos testes automáticos.'
+    swift build
+    .build/debug/Ensaio --interacao || fail 'Falha no ensaio de atalhos, edição e rascunhos.'
+fi
+[ "$MODE" != "--sem-janela" ] || exit 0
+
+PROFILE="$ROOT/build/swift-teste"
+[ ! -L "$PROFILE" ] || fail 'A pasta de teste é um link; não vou usá-la.'
+mkdir -p -m 700 "$PROFILE/base"
+cp "$ROOT/tests/fixtures/pixel.png" "$PROFILE/base/amostra.png"
+cp "$ROOT/tests/fixtures/cofre_referencia.cpv" "$PROFILE/base/cofre antigo (1.4.3).cpv"
+export CADERNO_UI_TEST_PROFILE="$PROFILE/base"
+
+cat <<ROTEIRO
+
+Pasta sintética: $PROFILE/base
+O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
+
+ 1. Cofre antigo: Escolher base > "cofre antigo (1.4.3).cpv", senha "sênha de referência".
+    Esperado: abre com uma só janela do macOS, sem autorizar pasta, e mostra a nota e a imagem.
+ 2. Feche a base (menu "..." no canto inferior esquerdo) e use Criar base.
+    Esperado: a janela de salvar do macOS, depois a senha e a confirmação.
+ 3. Escreva título e texto. Selecione uma palavra: Cmd+B e Cmd+I. Cmd+Z desfaz de uma vez.
+ 4. Ctrl+Cmd+L abre a Carta. Digite e use Cmd+S. Esperado: nada muda na tela e o cursor fica no lugar.
+ 5. Esc volta. Altere o texto e clique em outra nota. Esperado: salvar, descartar ou cancelar.
+ 6. Arraste amostra.png para a área de imagens e cole um print com Cmd+V no texto.
+    Esperado: miniatura, nome e tamanho em kB; clique amplia; "..." renomeia e remove.
+ 7. Filtros: coleção, etiqueta, favoritas e calendário combinam; "Limpar" retira todos. Cmd+K e Cmd+F.
+ 8. Menu "...": exporte um backup, altere a senha e restaure o backup com a senha antiga.
+ 9. Encerre com Cmd+Q e um rascunho alterado. Esperado: a pergunta aparece antes de fechar.
+10. Abra de novo. Esperado: pede só a senha da última base, sem escolher arquivo ou pasta.
+
+ROTEIRO
+if [ "$MODE" = "--app" ]; then
+    APP="$ROOT/build/swift/Caderno Swift.app/Contents/MacOS/Caderno"
+    [ -x "$APP" ] || fail 'Monte antes o aplicativo com scripts/montar_app.command.'
+    exec "$APP"
+fi
+export CADERNO_CONFIG_DIR="$PROFILE/config"
+exec .build/debug/Caderno

@@ -10,6 +10,15 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
+## Protótipo em Swift · 2027-01-01
+
+- **Requisito eliminatório:** toda versão nova, inclusive a 2.0, abre todos os cofres antigos.
+- Fica em [`prototipo-swift/`](prototipo-swift/README.md), na branch `prototype/swift-reader`. Cobre os recursos da 1.4.7; o app em Python não mudou.
+- Testes automáticos: 34 testes em Swift, ensaio de interação fora da tela, leitura cruzada com o Python e com 12 revisões históricas do cofre, e prova do cofre no App Sandbox, todos aprovados.
+- Medição local: abertura equivalente à do Python (0,31 s numa base pequena e 0,51 s perto de 100 MB). Pacote de 2,5 MB, contra 49 MB.
+- Ensaio na janela real (`Ensaio --janela`) aprovado a partir da fonte: última base, senha, cliques na lista e nos filtros, e aviso de rascunho ao encerrar.
+- Pendente: aceite manual no app montado, inclusive seletores do macOS, reabertura da última base com App Sandbox e arrastar ou colar imagens.
+
 ## Versão 1.4.7 · imagens
 
 - Integrada à `main`. Pacote: `build/v1.4.7/Caderno-1.4.7-arm64.zip`; roteiro: `build/v1.4.7/Validar-no-Mac.txt`. SHA-256: `e6ec5ebad5a5a5fdd49f35c679af078b2ce395e353a542b8c55a02849b70fad3`. Fonte: `e1a0490be7c24b59d60c107e01fc49ed5025241068155b10776c40605a640e34`, commit `433c8d0`.

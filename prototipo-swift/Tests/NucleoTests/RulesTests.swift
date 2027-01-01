@@ -1,0 +1,98 @@
+import Cofre
+import Foundation
+@testable import Nucleo
+import Testing
+
+@Suite struct TextTests {
+    @Test(arguments: [("", 0), ("guarda-chuva d'água 42", 3), ("e\u{301} só_um -- a-", 4), ("**negrito** e `código`", 3)])
+    func countsWords(_ text: String, _ count: Int) { #expect(NoteText.wordCount(text) == count) }
+
+    @Test func formatsImageSizes() {
+        #expect([1, 499, 1_500, 2_554_000].map(NoteText.imageSize) == ["1 kB", "1 kB", "2 kB", "2.554 kB"])
+    }
+
+    @Test func parsesTags() { #expect(NoteText.parseTags(" #a, b ,, ##c d, a") == ["a", "b", "c d"]) }
+
+    @Test func togglesEmphasis() {
+        func apply(_ marker: String, _ text: String, _ location: Int, _ length: Int) -> String? {
+            Emphasis.toggle(marker, in: text as NSString, selection: NSRange(location: location, length: length)).map {
+                (text as NSString).replacingCharacters(in: $0.range, with: $0.replacement) + "|\($0.selection.location),\($0.selection.length)"
+            }
+        }
+        #expect(apply("**", "um dois", 2, 5) == "um **dois**|5,4")
+        #expect(apply("**", "um **dois**", 5, 4) == "um dois|3,4")
+        #expect(apply("*", "**dois**", 2, 4) == "***dois***|3,4")
+        #expect(apply("*", "***dois***", 3, 4) == "**dois**|2,4")
+        #expect(apply("**", "", 0, 0) == "****|2,0")
+        #expect(apply("**", "****", 2, 0) == "|0,0")
+        #expect(apply("*", "   ", 0, 3) == nil)
+    }
+
+    @Test func sanitizesExportNames() {
+        #expect(MarkdownExport.safeStem("Ação: a/b  ..") == "Ação- a-b")
+        #expect(MarkdownExport.safeStem("///") == "-")
+        #expect(MarkdownExport.safeStem(" . ") == "nota-sem-titulo")
+    }
+
+    @Test func releaseNotesHideTechnicalDetails() {
+        let text = "# Novidades\n\n## 1.4.7 — hoje\n\n- Novo.\n\n### Detalhes técnicos\n\nhash\n\n## 1.4.6\n\n- Antes.\n"
+        #expect(ReleaseNotes.publicNotes(text, version: "1.4.7") == "## 1.4.7 — hoje\n\n- Novo.\n\n## 1.4.6\n\n- Antes.\n")
+        #expect(ReleaseNotes.publicNotes(text, version: "1.4.8") == nil)
+    }
+}
+
+@Suite struct PreviewTests {
+    private func text(_ source: String) -> String { MarkdownPreview.render(source).map(\.text).joined() }
+    private func styles(_ source: String, _ piece: String) -> Set<PreviewSegment.Style>? {
+        MarkdownPreview.render(source).first { $0.text.contains(piece) }?.styles
+    }
+
+    @Test func stylesMarkdown() {
+        #expect(styles("# Um", "Um") == [.heading(1)])
+        #expect(styles("a **b *c***", "c") == [.bold, .italic])
+        #expect(styles("> citação", "citação") == [.quote])
+        #expect(styles("[texto](https://example.com)", "texto") == [.link])
+        #expect(text("um\ndois\n\ntrês") == "um\ndois\ntrês")
+        #expect(text("- a\n- b\n\n1. c") == "• a\n• b\n1. c")
+        #expect(text("|a|b|\n|-|-|\n|1|2|") == "a\tb\n1\t2")
+    }
+
+    @Test func keepsFormulasLiteral() {
+        #expect(text("antes $a_b*c*$ depois") == "antes $a_b*c*$ depois")
+        #expect(text("$$\nx_1 * y_1\n$$\n\nfim") == "$$\nx_1 * y_1\n$$\nfim")
+        #expect(text("`$a$` e custa \\$5") == "$a$ e custa $5")
+        #expect(text("```\n$x$\n```") == "$x$\n")
+    }
+
+    @Test func neverRunsNorShowsActiveHTML() {
+        #expect(text("a <script>alert(1)</script> b") == "a  b")
+        #expect(!text("<script>\nalert(1)\n</script>\n\nfim").contains("alert"))
+        #expect(styles("<b>forte</b>", "forte") == [.bold])
+        #expect(text("![foto](file:///etc/passwd)") == "[imagem: foto]")
+    }
+
+    @Test func limitsLargeText() {
+        #expect(MarkdownPreview.render(String(repeating: "a", count: 1_048_577))[0].styles == [.notice])
+    }
+}
+
+@Suite struct ImageTests {
+    private let pixel = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../tests/fixtures/pixel.png")
+
+    @Test func keepsOriginalBytesAndRejectsOthers() throws {
+        let image = try Images.load(pixel)
+        #expect(try image.data == Data(contentsOf: pixel) && image.mediaType == "image/png" && image.name == "pixel.png")
+        #expect(throws: (any Error).self) { try Images.load(URL(filePath: #filePath)) }
+        #expect(throws: (any Error).self) { try Images.fromClipboard(image.data.prefix(image.data.count / 2)) }
+        #expect(try Images.fromClipboard(image.data).name == "imagem-colada.png")
+    }
+
+    @Test func renamesKeepingFormat() throws {
+        let image = Attachment(id: "i", name: "Foto.JPEG", mediaType: "image/jpeg", data: Data())
+        #expect(try Images.rename(image, to: " nova ").name == "nova.JPEG")
+        #expect(try Images.rename(image, to: "nova.jpg").name == "nova.JPEG")
+        for name in ["", "a/b", "a.png", ".jpg", "a\u{7}", String(repeating: "x", count: 252)] {
+            #expect(throws: (any Error).self) { try Images.rename(image, to: name) }
+        }
+    }
+}

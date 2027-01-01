@@ -1,0 +1,164 @@
+import AppKit
+import Cofre
+@testable import Interface
+@testable import Nucleo
+
+/// Responde aos diálogos no ensaio, que não mostra folhas.
+@MainActor private final class Answers: Dialogs {
+    var choice = UnsavedChoice.cancel
+    var alerts: [String] = []
+    func alert(_ title: String, _ message: String) async { alerts.append(title) }
+    func confirm(_ title: String, _ message: String, action: String, cancelByDefault: Bool) async -> Bool { true }
+    func password(_ title: String, _ message: String, action: String) async -> String? { nil }
+    func text(_ title: String, _ message: String, action: String, initial: String) async -> String? { nil }
+    func unsavedChanges() async -> UnsavedChoice { choice }
+    func file(_ request: FileRequest) async -> URL? { nil }
+    func changePassword(_ attempt: @escaping @MainActor (String, String) async -> String?) async -> Bool { false }
+}
+
+/// Exercita a janela e os menus reais sem colocá-los na tela.
+@MainActor final class Interaction {
+    private let application: Application
+    private let menu: NSMenu
+    private let answers = Answers()
+    private var failures = 0
+    private var book: Notebook { application.workspace.notebook }
+    private var text: NoteTextView { application.workspace.bodyEditor.textView }
+
+    static func run() async throws -> Bool {
+        let folder = try Synthetic.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let application = Application(environment: AppEnvironment(
+            initialFolder: folder, testProfile: folder, preferencesFolder: folder.appending(path: "config")
+        ))
+        application.openWindow()
+        let rehearsal = Interaction(application)
+        try await rehearsal.exercise(folder)
+        print(rehearsal.failures == 0 ? "INTERAÇÃO APROVADA" : "\(rehearsal.failures) FALHA(S)")
+        return rehearsal.failures == 0
+    }
+
+    private init(_ application: Application) {
+        self.application = application
+        menu = MainMenu(workspace: application.workspace).build()
+        NSApp.mainMenu = menu
+        application.workspace.notebook.dialogs = answers
+    }
+
+    private func check(_ label: String, _ passed: Bool) {
+        failures += passed ? 0 : 1
+        print(passed ? "OK   " : "FALHA", label)
+    }
+
+    private func settle() async {
+        for _ in 0..<2 { application.window.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(60)) }
+    }
+
+    /// Envia a tecla ao menu real, como o sistema faria.
+    private func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = .command) async {
+        let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: application.window.windowNumber,
+                                     context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0)!
+        _ = menu.performKeyEquivalent(with: event)
+        await settle()
+    }
+
+    /// Campo sob o ponteiro na posição do título; o sistema ignora cliques simulados em janelas invisíveis.
+    private func titleUnderPointer() -> NSTextField? {
+        let point = NSPoint(x: Metrics.sidebarWidth + Metrics.listWidth + 120, y: application.window.frame.height - 88)
+        return application.window.contentView?.hitTest(point) as? NSTextField
+    }
+
+    private func type(_ string: String) { text.insertText(string, replacementRange: text.selectedRange()) }
+
+    private func exercise(_ folder: URL) async throws {
+        await settle()
+        await press("n")
+        check("sem base, ⌘N não faz nada", !book.isOpen)
+        let url = folder.appending(path: "ensaio.cpv")
+        try book.activate(VaultSession.create(at: url, password: Synthetic.password, snapshot: Synthetic.snapshot()))
+        await settle()
+        check("a nota mais recente abre no editor", text.string == book.document?.entries[0].body)
+        await exerciseWriting()
+        await exerciseNavigation()
+        await exerciseDrafts()
+        let saved = try VaultSession.open(url, password: Synthetic.password).snapshot
+        check("o arquivo contém o que foi salvo", saved == Snapshot(document: book.document!, attachments: book.attachments))
+    }
+
+    private func exerciseWriting() async {
+        await press("j")
+        check("⌘J leva ao texto", application.workspace.bodyEditor.isFocused)
+        let original = text.string
+        text.setSelectedRange(NSRange(location: 0, length: 7))
+        await press("b")
+        check("⌘B aplica negrito e mantém a seleção", text.string.hasPrefix("**Prestar**") && text.selectedRange() == NSRange(location: 2, length: 7))
+        await press("i")
+        check("⌘I soma itálico", text.string.hasPrefix("***Prestar***"))
+        text.undoManager?.undo(); text.undoManager?.undo()
+        check("cada ênfase é desfeita de uma vez", text.string == original)
+        text.setSelectedRange(NSRange(location: text.string.utf16.count, length: 0))
+        type(" fim \"reto\" --")
+        check("aspas e hífens ficam como digitados", text.string.hasSuffix(" fim \"reto\" --") && book.editor.isDirty)
+        await press("l", [.command, .control])
+        check("⌃⌘L abre a Carta", book.writingMode == .letter)
+        let view = text.enclosingScrollView, cursor = text.selectedRange()
+        await press("s")
+        check("⌘S salva sem sair da Carta nem mover o cursor", !book.editor.isDirty && book.writingMode == .letter && text.selectedRange() == cursor)
+        check("o campo de texto é o mesmo e está na janela", text.enclosingScrollView === view && text.window === application.window)
+        await press("e", [.command, .control])
+        check("⌃⌘E volta ao caderno", book.writingMode == .normal && text.window === application.window)
+        text.undoManager?.undo()
+        check("desfazer funciona depois de salvar", text.string == original && book.editor.isDirty)
+        text.undoManager?.redo()
+        check("refazer também chega ao rascunho", book.editor.body == text.string && !book.editor.isDirty)
+        text.undoManager?.undo()
+        await press("s")
+        check("o texto desfeito é o que foi salvo", book.document?.entries[0].body == original)
+        text.cancelOperation(nil)
+        await settle()
+        check("Esc sem alterações não muda nada", book.writingMode == .normal && !book.editor.isDirty)
+    }
+
+    private func exerciseNavigation() async {
+        await press("e", [.command, .control])
+        await press("f")
+        check("⌘F sai do modo expandido e foca a busca", book.writingMode == .normal && application.window.firstResponder is NSTextView
+            && !application.workspace.bodyEditor.isFocused)
+        book.query.text = "domingo"
+        await settle()
+        check("a busca filtra a lista", book.visibleEntries.map(\.title) == ["Passeio de domingo"])
+        book.query.clear()
+        application.workspace.run { await $0.selectNote("nota-1") }
+        await settle()
+        check("outra nota substitui o texto e zera o desfazer", text.string == book.document?.entries[1].body && text.undoManager?.canUndo == false)
+        let title = titleUnderPointer()
+        check("o título recebe o ponteiro e mostra a nota", title?.stringValue == book.editor.title)
+        application.window.makeFirstResponder(title)
+        let field = title?.currentEditor() as? NSTextView
+        field?.insertText("Título editado", replacementRange: NSRange(location: 0, length: field?.string.utf16.count ?? 0))
+        check("o título digitado chega ao rascunho", book.editor.title == "Título editado" && book.editor.isDirty)
+        book.discardChanges()
+        await settle()
+        book.togglePreview()
+        await settle()
+        check("a visualização mantém o campo de texto vivo", text.window === application.window)
+        await press("j")
+        check("⌘J volta da visualização ao texto", !book.editor.isPreviewing && application.workspace.bodyEditor.isFocused)
+    }
+
+    private func exerciseDrafts() async {
+        type("x")
+        answers.choice = .cancel
+        await press("n")
+        check("cancelar mantém o rascunho", book.editor.entryID == "nota-1" && book.editor.isDirty)
+        answers.choice = .discard
+        await press("n")
+        check("⌘N abre uma nota vazia", book.editor.entryID == nil && text.string.isEmpty)
+        await press("s")
+        check("nota sem título não é salva", answers.alerts == ["Título necessário"])
+        book.editor.title = "Nova"
+        type("texto")
+        await press("s")
+        check("nota nova é salva", book.document?.entries.count == 7 && book.editor.entryID != nil)
+    }
+}
