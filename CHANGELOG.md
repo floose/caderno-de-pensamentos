@@ -16,7 +16,8 @@ O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes 
 
 - O teto de anexos saiu de `vault/codec.py` e `vault/schema.py`. O formato CPV1 não mudou; o limite de 100.000 valores do documento continua protegendo a leitura.
 - `CapacityExceededError("items")` identifica esse limite na gravação. Na leitura, o excesso continua sendo `InvalidVaultError`.
-- Pacote 1.4.7 ainda não montado.
+- Suíte completa: 419 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. Argon2id no pacote (3 amostras): mediana de 0,308 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida, arm64 e nenhum caminho pessoal. Aceite manual da cópia instalada pendente.
+- ZIP local: `build/v1.4.7/Caderno-1.4.7-arm64.zip`. SHA-256: `e6ec5ebad5a5a5fdd49f35c679af078b2ce395e353a542b8c55a02849b70fad3`. Fonte: `e1a0490be7c24b59d60c107e01fc49ed5025241068155b10776c40605a640e34`, commit `433c8d0`.
 
 ## 1.4.6 — pacote sem dados do computador
 

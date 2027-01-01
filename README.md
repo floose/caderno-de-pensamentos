@@ -1,10 +1,10 @@
 # Caderno de Pensamentos 1.4.7
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)). A versão 1.4.7 elimina o limite de 256 imagens por base e mostra o tamanho de cada imagem; está em teste na fonte, e o último pacote montado é o da 1.4.6. A versão 1.4.6 retira do pacote os caminhos do computador em que foi montado. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)). A versão 1.4.7 elimina o limite de 256 imagens por base e mostra o tamanho de cada imagem. A versão 1.4.6 retira do pacote os caminhos do computador em que foi montado. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
 
 ## Instalar no Mac
 
-1. Na raiz do projeto, localize `build/v1.4.6/Caderno-1.4.6-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
+1. Na raiz do projeto, localize `build/v1.4.7/Caderno-1.4.7-arm64.zip`. O Git ignora esse arquivo. Se você recebeu somente o código-fonte, siga a seção de empacotamento abaixo.
 2. Encerre a versão anterior e faça um backup da base antes de atualizar. Extraia o ZIP e arraste **Caderno.app** para **Aplicativos**. Ao substituir o aplicativo, mantenha as bases e os backups em suas pastas de dados.
 3. Abra **Caderno**. Em **Criar base**, selecione uma subpasta dedicada em **Documentos** e autorize o acesso pelo painel do macOS. Experimente primeiro com uma nota sintética. Salve, encerre e abra o aplicativo novamente para conferir a nota.
 
@@ -119,14 +119,14 @@ Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os m
 Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
 
 ```sh
-export CADERNO_BUILD_DIR=build/v1.4.6
+export CADERNO_BUILD_DIR=build/v1.4.7
 scripts/build_macos_app.command
-ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.6-arm64.zip"
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.7-arm64.zip"
 ```
 
-Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.6/Validar-no-Mac.txt`.
+Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.7/Validar-no-Mac.txt`.
 
-Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.6` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.7` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 
 ## Referências
 

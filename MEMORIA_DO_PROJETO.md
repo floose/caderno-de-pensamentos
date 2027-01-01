@@ -10,9 +10,10 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
-## Em desenvolvimento: 1.4.7 · imagens
+## Versão 1.4.7 · imagens
 
-- Branch `feature/v1.4.7-image-limit`, sem commit nem pacote até o teste do usuário.
+- Integrada à `main`. Pacote: `build/v1.4.7/Caderno-1.4.7-arm64.zip`; roteiro: `build/v1.4.7/Validar-no-Mac.txt`. SHA-256: `e6ec5ebad5a5a5fdd49f35c679af078b2ce395e353a542b8c55a02849b70fad3`. Fonte: `e1a0490be7c24b59d60c107e01fc49ed5025241068155b10776c40605a640e34`, commit `433c8d0`.
+- Suíte completa: 419 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. Argon2id no pacote (3 amostras): mediana de 0,308 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida, arm64 e nenhum caminho pessoal. Aceite manual da cópia instalada pendente.
 - Sem teto próprio de quantidade de imagens. Cofres antigos abrem sem conversão; cofres com mais de 256 imagens só abrem na 1.4.7 ou posterior.
 - O limite de 100.000 itens internos agora levanta `CapacityExceededError("items")`, e a interface explica a causa.
 - A lista de anexos mostra o tamanho de cada imagem em kB ao lado do nome e até três imagens por vez, conforme a altura da janela.
@@ -108,7 +109,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 ## Git e organização
 
 - Branch ativa `main`. Conferir com `git status -sb` se há commits aguardando push.
-- A build atual fica em `build/v1.4.6/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
+- A build atual fica em `build/v1.4.7/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
 
@@ -133,7 +134,7 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 ## Retomada
 
-1. Conferir branch e estado do Git. O ZIP 1.4.6 está em `build/v1.4.6/Caderno-1.4.6-arm64.zip`; usar `build/v1.4.6/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
+1. Conferir branch e estado do Git. O ZIP 1.4.7 está em `build/v1.4.7/Caderno-1.4.7-arm64.zip`; usar `build/v1.4.7/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. Resultados da v1.4.6 na seção da versão; falta o aceite manual da cópia instalada.
+3. Resultados da v1.4.7 na seção da versão; falta o aceite manual da cópia instalada.
 4. Conferir se há commits aguardando push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
