@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import copy
-import json
+import math
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any, Mapping
 
 
@@ -19,25 +19,54 @@ class VaultAttachment:
 
 @dataclass(frozen=True, slots=True, init=False)
 class VaultSnapshot:
-    """Cópia imutável do documento JSON e dos anexos de uma revisão do cofre."""
-    _document_json: str
+    """Cópia imutável do documento JSON e dos anexos de uma revisão do cofre.
+
+    O documento fica como árvore somente leitura. Os textos, imutáveis, são
+    compartilhados com as cópias devolvidas, sem duplicar o conteúdo na memória.
+    """
+    _document: Mapping[str, Any]
     attachments: tuple[VaultAttachment, ...]
 
     def __init__(self, document: Mapping[str, Any], attachments=()):
-        """Copia entradas mutáveis e valida que o documento pode ser serializado em JSON."""
+        """Copia entradas mutáveis; valores fora do JSON levantam TypeError ou ValueError."""
         frozen_attachments = tuple(_freeze_attachment(item) for item in attachments)
-        doc_copy = copy.deepcopy(dict(document))
-        json.dumps(doc_copy, ensure_ascii=False, allow_nan=False)
+        frozen_document = _freeze(dict(document))
         ids = [a.id for a in frozen_attachments]
         if len(set(ids)) != len(ids):
             raise ValueError("IDs de anexo duplicados")
-        object.__setattr__(self, "_document_json", json.dumps(doc_copy, ensure_ascii=False))
+        object.__setattr__(self, "_document", frozen_document)
         object.__setattr__(self, "attachments", frozen_attachments)
 
     @property
     def document(self) -> dict[str, Any]:
         """Devolve uma cópia nova para impedir mutação do estado interno."""
-        return json.loads(self._document_json)
+        return _thaw(self._document)
+
+
+def _freeze(value):
+    """Copia um valor JSON para estruturas somente leitura, recusando outros tipos."""
+    if value is None or type(value) in (str, int, bool):
+        return value
+    if type(value) is float:
+        if not math.isfinite(value):
+            raise ValueError("O documento não aceita números não finitos")
+        return value
+    if isinstance(value, dict):
+        if not all(type(key) is str for key in value):
+            raise TypeError("As chaves do documento precisam ser textos")
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(item) for item in value)
+    raise TypeError("O documento aceita somente valores JSON")
+
+
+def _thaw(value):
+    """Devolve dicts e listas novos a partir da árvore somente leitura."""
+    if isinstance(value, MappingProxyType):
+        return {key: _thaw(item) for key, item in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw(item) for item in value]
+    return value
 
 
 def _freeze_attachment(item) -> VaultAttachment:

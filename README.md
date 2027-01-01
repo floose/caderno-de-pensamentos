@@ -1,10 +1,10 @@
-# Caderno de Pensamentos 1.4.3
+# Caderno de Pensamentos 1.4.4
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv`. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
 
 ## Instalar no Mac
 
-O pacote arm64 1.4.3 foi montado. Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
+A versão 1.4.4 está na fonte e ainda não tem pacote; o ZIP disponível é o da 1.4.3 e não traz a otimização descrita abaixo. O pacote arm64 1.4.3 foi montado. Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. O aceite manual da cópia instalada continua pendente.
 
 SHA-256 do ZIP local: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`.
 
@@ -21,6 +21,32 @@ Cada base é um arquivo CPV1 cifrado. A senha, normalizada em Unicode, deriva um
 O conteúdo, incluindo imagens anexadas, é cifrado em blocos autenticados por XChaCha20-Poly1305 secretstream. Ao abrir, o Caderno verifica a autenticação e a sequência completa até o marcador final antes de disponibilizar a base. Uma senha incorreta ou alterações no arquivo impedem a abertura. Backups mantêm uma cópia cifrada byte a byte e usam a senha vigente quando foram criados.
 
 A proteção cobre dados armazenados. Enquanto uma base está aberta, o conteúdo é usado na memória do processo. O formato não impede apagar arquivos ou restaurar uma cópia antiga válida. Fechar a base libera as referências internas, mas não garante sobrescrita física da memória.
+
+## Desempenho do cofre
+
+A 1.4.4 reduz a espera ao abrir, salvar e trocar de nota. Medições únicas na mesma máquina arm64, com cofres sintéticos e a janela real:
+
+| Cofre | Ação | 1.4.3 | 1.4.4 |
+|---|---|---|---|
+| 0,1 MB | Abrir | 2,19 s | 0,34 s |
+| 9 MB | Abrir | 2,47 s | 0,44 s |
+| 9 MB | Salvar | 0,32 s | 0,11 s |
+| 90 MB de texto | Abrir | 4,50 s | 0,86 s |
+| 90 MB de texto | Trocar de nota | 0,32 s | 0,12 s |
+| 90 MB de texto | Salvar | 2,54 s | 0,60 s |
+
+**O que mudou**
+
+- **Criptografia compilada com otimização.** Quase toda a espera vinha do Argon2id, o cálculo que transforma a senha em chave. O PyNaCl 1.6.2 agora é recompilado com `-O3` a partir do código-fonte oficial, e a derivação caiu de cerca de 2,15 s para 0,32 s. A cifra também ficou mais rápida.
+- **Documento lido uma vez.** O cofre aberto guarda o conteúdo já interpretado, em estrutura somente leitura. Antes, o texto inteiro era relido várias vezes a cada ação.
+- **Menos cópias na memória.** Com 90 MB de texto, o pico caiu de 718 para 576 MB. Em bases pequenas nada muda: o pico, de cerca de 400 MB ao abrir, vem principalmente dos 256 MiB exigidos pelo Argon2id.
+
+**O que não mudou**
+
+- O perfil do Argon2id, a cifra e o formato CPV1 são os mesmos. As versões 1.4.3 e 1.4.4 abrem os cofres uma da outra.
+- A otimização não reduz o custo definido para proteger a senha. Quem tenta adivinhá-la já podia usar uma implementação rápida; por isso, uma senha longa e única continua sendo a principal defesa.
+
+Um cofre de referência gravado pela 1.4.3 faz parte dos testes e acusa qualquer quebra acidental de compatibilidade. O limite conhecido é a busca: com 90 MB de texto, cada tecla ainda leva cerca de 0,3 s.
 
 ## Usar o Caderno
 
@@ -45,22 +71,25 @@ Na raiz do projeto, com Python 3.13, Tkinter e ferramentas de desenvolvimento do
 ```sh
 python3.13 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+scripts/build_pynacl.command --install
 PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra
 ```
+
+`build_pynacl.command` recompila o PyNaCl fixado em `requirements.txt` a partir do código-fonte oficial, com hash conferido. O script é necessário sempre que o `.venv` for recriado: a wheel oficial para macOS funciona e gera cofres compatíveis, mas calcula a chave cerca de seis vezes mais devagar em Apple Silicon, e o empacotamento a recusa. Para voltar a ela, use `.venv/bin/python -m pip install --force-reinstall --no-deps PyNaCl==1.6.2`.
 
 Para abrir uma janela com dados sintéticos, execute `./testar_ui.command`. Os modos `--sessao` e `--integrado` executam os ensaios automáticos da interface. O roteiro para cada controle é exibido no Terminal.
 
 Para reconstruir localmente, escolha um diretório de saída novo. O exemplo abaixo cria o pacote assinado, executa as provas e gera o ZIP com o aplicativo.
 
 ```sh
-export CADERNO_BUILD_DIR=build/v1.4.3
+export CADERNO_BUILD_DIR=build/v1.4.4
 scripts/build_macos_app.command
-ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.3-arm64.zip"
+ditto -c -k --keepParent --norsrc "$CADERNO_BUILD_DIR/dist/Caderno.app" "$CADERNO_BUILD_DIR/Caderno-1.4.4-arm64.zip"
 ```
 
-Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro específico desta versão fica em `build/v1.4.3/Validar-no-Mac.txt`.
+Para repetir somente as etapas sem GUI, use `scripts/build_macos_app.command --build-only`. O probe gráfico do App Sandbox e o roteiro da janela real são etapas separadas. Execute o probe pelo Terminal.app: dentro de outro sandbox, como o de alguns agentes de código, o macOS encerra o app ao iniciar. Nesse caso, o executor informa `NÃO EXECUTADO` e retorna o código 75. O roteiro do último pacote montado fica em `build/v1.4.3/Validar-no-Mac.txt`.
 
-Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.3` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
+Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o pacote em `build/v1.4.4` por padrão. Use `./testar_ui.command --sandbox-documentos` para criar um perfil temporário em Documentos. Autorize somente a subpasta indicada, salve uma nota sintética e encerre o app. O roteiro o reabre uma vez para conferir o acesso. O modo `--sandbox` usa uma pasta de teste em `build/`.
 
 ## Referências
 

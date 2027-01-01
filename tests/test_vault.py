@@ -96,6 +96,13 @@ def test_snapshot_is_immutable_from_callers():
     assert snapshot.document == {"items": [{"text": "original"}]}
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), b"bytes", {1: "chave"}, {"conjunto"}])
+def test_snapshot_rejects_values_outside_json(value):
+    """Recusa ao criar o snapshot o que o arquivo não conseguiria representar."""
+    with pytest.raises((TypeError, ValueError)):
+        VaultSnapshot({"items": [value]})
+
+
 @pytest.mark.parametrize(
     "attachment",
     [
@@ -446,6 +453,19 @@ def test_crypto_backend_roundtrip_and_authentication(tmp_path):
         create_vault(target, "outra", original)
     with pytest.raises(AuthenticationError):
         open_vault(target, "senha errada")
+    session.close()
+
+
+def test_reference_vault_from_released_version_still_opens(tmp_path):
+    """Abre bytes gravados pela 1.4.3 com a wheel oficial; não regrave a fixture para o teste passar."""
+    from caderno.vault.api import open_vault
+
+    target = tmp_path / "referencia.cpv"
+    target.write_bytes((ROOT / "fixtures/cofre_referencia.cpv").read_bytes())
+    with pytest.raises(AuthenticationError):
+        open_vault(target, "senha errada")
+    session = open_vault(target, "sênha de referência")
+    assert session.snapshot == fixture_snapshot()
     session.close()
 
 

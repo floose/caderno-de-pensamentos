@@ -10,6 +10,17 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
+## Versão 1.4.4 · desempenho e novidades no app
+
+- Integrada à `main` a partir de `feature/v1.4.4-performance`. Pacote ainda não montado; faltam as provas empacotadas, inclusive App Sandbox e a janela de novidades dentro do `.app`. Explicação e medições no [README](README.md#desempenho-do-cofre).
+- Suíte completa: 390 testes aprovados. Ensaios `--integrado` e `--sessao` aprovados na fonte; `--sessao` falhou uma vez, sem causa confirmada, e passou nas cinco repetições.
+- O `.venv` precisa do PyNaCl recompilado: `scripts/build_pynacl.command --install`. `pip install -r requirements.txt` sozinho instala a wheel oficial, lenta em arm64; `build_manifest.py` a recusa ao empacotar.
+- `VaultSnapshot` guarda uma árvore somente leitura (`_freeze`), e `document` devolve uma cópia mutável nova. Os textos são compartilhados, então a leitura é barata.
+- `tests/fixtures/cofre_referencia.cpv` foi gravado pela 1.4.3 com a wheel oficial. Não regravar para fazer um teste passar: uma falha ali indica quebra de compatibilidade.
+- O link da versão abre as novidades. A fonte única é o `CHANGELOG.md`: o texto antes de `### Detalhes técnicos` aparece no app; hashes, commits e resultados de build ficam depois desse título. `release_notes.py` gera o `novidades.md` do pacote e recusa a build se a versão atual não for a primeira ou não tiver texto.
+- Regra do usuário: a cada pedido, atualizar a janela de novidades do `.app`, seguindo o procedimento em [`AGENTS.md`](AGENTS.md).
+- Possível próximo passo: a busca percorre todas as notas a cada tecla (cerca de 0,3 s com 90 MB de texto).
+
 ## Candidata 1.4.3 · 2026-12-31
 
 - Reúne o trabalho desenvolvido como 1.4.2, número que não teve commit nem pacote. Funcionalidades, melhorias estéticas e correções no [CHANGELOG](CHANGELOG.md). Cofre e CPV1 intactos.
@@ -17,7 +28,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - No editor, as ações são empacotadas antes do corpo para continuarem visíveis na janela mínima. O ensaio `--integrado` confere isso e o salvamento em Modo Carta.
 - Pacote arm64: `build/v1.4.3/Caderno-1.4.3-arm64.zip`; roteiro de aceite: `build/v1.4.3/Validar-no-Mac.txt`. SHA-256 do ZIP: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte do manifesto: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`, commit `07c64b0`.
 - Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Ensaios de janela real `--integrado` e `--sessao` aprovados na fonte. Argon2id (3 amostras) teve mediana de 2,163 s. Aceite manual da cópia instalada pendente.
-- Inspeção do cofre (somente leitura): nenhum defeito encontrado no núcleo criptográfico; um leitor em C, escrito pela especificação, abriu um cofre sintético. Pendências para uma próxima versão, sem mudar o formato: criar base ou backup em exFAT falha porque a publicação usa hard link; falta de memória e erro de E/S durante a abertura viram "senha incorreta"; erros como `AuthenticationError` não são exportados por `caderno.vault`; falta um cofre de referência fixo nos testes.
+- Inspeção do cofre (somente leitura): nenhum defeito encontrado no núcleo criptográfico; um leitor em C, escrito pela especificação, abriu um cofre sintético. Pendências para uma próxima versão, sem mudar o formato: criar base ou backup em exFAT falha porque a publicação usa hard link; falta de memória e erro de E/S durante a abertura viram "senha incorreta"; erros como `AuthenticationError` não são exportados por `caderno.vault`. O cofre de referência entrou na 1.4.4.
 
 ## Candidata 1.4.1 · 2026-12-31
 
@@ -74,7 +85,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 
 ## Git e organização
 
-- Branch ativa `main`. Os commits locais desde a preparação da v1.4.1, incluindo a v1.4.3, aguardam push.
+- Branch ativa `main`. Os commits locais desde a preparação da v1.4.1, incluindo a v1.4.3 e a v1.4.4, aguardam push.
 - A build atual fica em `build/v1.4.3/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
@@ -103,4 +114,4 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 1. Conferir branch e estado do Git. O ZIP 1.4.3 está em `build/v1.4.3/Caderno-1.4.3-arm64.zip`; usar `build/v1.4.3/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
 3. Resultados da v1.4.3 na seção da candidata; falta o aceite manual da cópia instalada.
-4. Commits locais da v1.4.1 e da v1.4.3 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
+4. Montar o pacote 1.4.4, quando autorizado, e rodar as provas empacotadas. Commits locais da v1.4.1 à v1.4.4 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.

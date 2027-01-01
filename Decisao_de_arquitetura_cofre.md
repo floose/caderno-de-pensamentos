@@ -23,6 +23,7 @@ Escritor e leitor aplicam os mesmos orçamentos. O leitor conta os bytes origina
 - Argon2id v1.3 (libsodium `ALG_ARGON2ID13`).
 - `opslimit=3`, `memlimit=268435456` bytes, saída de 32 bytes e salt aleatório de 16 bytes.
 - O libsodium MODERATE usa 256 MiB e 3 passagens. Seu wrapper Argon2id usa paralelismo `p=1`; essa propriedade é parte do perfil CPV1. Não se usa `ALG_DEFAULT`, pois o valor pode mudar entre versões da biblioteca.
+- Desde a 1.4.4, o PyNaCl 1.6.2 é recompilado com `-O3` por `scripts/build_pynacl.command`, a partir do código-fonte oficial com hash fixado. Mesmo perfil e mesmas chaves; a derivação passou de cerca de 2,15 s para 0,32 s. O custo de um ataque de adivinhação não depende da compilação usada pelo app, e o perfil não foi reduzido.
 - Medição inicial reproduzível no Mac arm64 disponível: `scripts/benchmark_argon2id.py --samples 5`, CPython 3.13.7/PyNaCl 1.6.2, mediana 2,1086 s (2,0965–2,1296 s). O RSS máximo do processo foi 289.931.264 bytes, com baseline de 21.233.664 bytes; a diferença (~256,2 MiB) aproxima o custo do perfil, mas `ru_maxrss` mede o processo inteiro, não a alocação isolada da KDF. Não altera o perfil nem prova adequação em Macs mais lentos; repetir no `.app` arm64 antes da distribuição. Os valores de KDF são lidos do cabeçalho, mas qualquer combinação fora da allowlist exata é rejeitada antes de derivar a chave.
 - Senha: Unicode NFC, UTF-8, sem remover espaços, máximo de 1.024 bytes após normalização. O aplicativo não persiste senha nem chave.
 

@@ -33,6 +33,7 @@ def _run_ui_flow(profile: Path) -> None:
         assert root.tk.splitlist(section.cget("font")) == tuple(map(str, ui.THEME.font_section))
         _exercise_locked_entry(app)
         _run_smoke_stage("ícone e barra lateral", lambda: _exercise_sidebar_brand(app))
+        _run_smoke_stage("novidades da versão", lambda: _exercise_release_notes(app))
         _run_smoke_stage("cancelar seletor", lambda: _exercise_path_dialog_cancel(root, profile))
         _run_smoke_stage("criar cofre", lambda: _create_empty_vault(app, vault_path))
         _run_smoke_stage("salvar nota", lambda: _save_synthetic_note(app))
@@ -73,6 +74,22 @@ def _exercise_locked_entry(app):
     assert not app.search_area.winfo_ismapped()
     root.geometry(geometry)
     root.update()
+
+
+def _exercise_release_notes(app):
+    """Abre as novidades pelo link e confere versão atual, filtro técnico e fechamento."""
+    app.version_link.event_generate("<Button-1>")
+    app.root.update()
+    window = next(child for child in app.root.winfo_children() if isinstance(child, tk.Toplevel))
+    assert window.title() == f"Novidades da versão {ui.APP_VERSION}"
+    text = next(child for child in window.winfo_children() if isinstance(child, tk.Text))
+    content = text.get("1.0", "end")
+    assert content.strip().startswith(ui.APP_VERSION) and "1.0" in content
+    assert "SHA-256" not in content and "Detalhes técnicos" not in content
+    assert text.cget("state") == "disabled"
+    window.event_generate("<Escape>")
+    app.root.update()
+    assert not window.winfo_exists()
 
 
 def _exercise_sidebar_brand(app):

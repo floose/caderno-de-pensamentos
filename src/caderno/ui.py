@@ -14,6 +14,7 @@ if __package__:
     from .preferences import load_last_vault, save_last_vault
     from .sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from .markdown_preview import render_markdown
+    from .release_notes import load_release_notes
     from .markdown_export import export_markdown_note as write_markdown_note
     from .clipboard_images import read_clipboard_image_data
     from .image_attachments import (
@@ -28,6 +29,7 @@ else:
     from preferences import load_last_vault, save_last_vault
     from sandbox import allowed_path as sandbox_allowed_path, container_home, default_vault_directory
     from markdown_preview import render_markdown
+    from release_notes import load_release_notes
     from markdown_export import export_markdown_note as write_markdown_note
     from clipboard_images import read_clipboard_image_data
     from image_attachments import (
@@ -41,11 +43,12 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.4.3"
+APP_VERSION = "1.4.4"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
 LETTER_MODE_SHORTCUT_LABEL = "⌃⌘L"
+RELEASE_NOTES_UNAVAILABLE = "As novidades desta versão não estão disponíveis nesta cópia do aplicativo."
 UNSAVED_NOTE_DATES_LABEL = "Nota ainda não salva"
 BASE_FOLDER_NOTE = (
     "Por que o Caderno pede uma pasta?",
@@ -156,6 +159,7 @@ class UILayout:
     filter_dialog_size: tuple
     filter_dialog_padding: int
     calendar_dialog_size: tuple
+    release_notes_dialog_size: tuple
     unsaved_dialog_size: tuple
     unsaved_dialog_padding: int
     notes_list_width: int
@@ -278,6 +282,7 @@ THEME = UITheme(
         choice_dialog_size=(440, 380), choice_dialog_padding=22,
         filter_dialog_size=(560, 560), filter_dialog_padding=22,
         calendar_dialog_size=(516, 476),
+        release_notes_dialog_size=(640, 560),
         unsaved_dialog_size=(520, 220), unsaved_dialog_padding=24,
         notes_list_width=190, notes_list_gap=18, list_inner_padding=5,
         field_inner_padding=6, editor_text_padding=(12, 10),
@@ -492,6 +497,69 @@ class ImagePreviewDialog:
         """Fecha a prévia, encerra a captura local e libera a referência à imagem Tk."""
         self.window.destroy()
         self.photo = None
+        return "break"
+
+
+class ReleaseNotesDialog:
+    """Mostra as novidades das versões em texto formatado, rolável e somente leitura."""
+
+    def __init__(self, parent, notes: str):
+        self.window = tk.Toplevel(parent)
+        self.window.withdraw()
+        self.window.title(f"Novidades da versão {APP_VERSION}")
+        self.window.configure(bg=THEME.state_panel, padx=18, pady=16)
+        self.window.transient(parent)
+        self._build_content(notes)
+        for sequence in ("<Escape>", "<Return>"):
+            self.window.bind(sequence, self.dismiss)
+        self.window.protocol("WM_DELETE_WINDOW", self.dismiss)
+        width, height = THEME.layout.release_notes_dialog_size
+        self.window.minsize(width // 2, height // 2)
+        parent.update_idletasks()
+        x = parent.winfo_rootx() + max((parent.winfo_width() - width) // 2, 0)
+        y = parent.winfo_rooty() + max((parent.winfo_height() - height) // 2, 0)
+        self.window.geometry(f"{width}x{height}+{x}+{y}")
+        self.window.deiconify()
+        self.window.grab_set()
+        self.window.after_idle(self.text.focus_set)
+
+    def _build_content(self, notes: str):
+        self.close_button = make_button(
+            self.window, "Fechar  Esc", "secondary", pady=6, command=self.dismiss,
+        )
+        self.close_button.pack(side="bottom", anchor="e", pady=(12, 0))
+        self.text = tk.Text(
+            self.window, bg=THEME.panel, fg=THEME.ink, font=THEME.font_text, wrap="word",
+            relief="flat", padx=20, pady=12, spacing2=2, spacing3=7, cursor="arrow",
+            highlightthickness=THEME.layout.highlight_thickness,
+            highlightbackground=THEME.field_border, highlightcolor=THEME.field_border,
+        )
+        scrollbar = tk.Scrollbar(self.window, orient="vertical", command=self.text.yview)
+        self.text.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self.text.pack(side="left", fill="both", expand=True)
+        configure_markdown_tags(self.text)
+        self.text.tag_configure("heading2", spacing1=20, spacing3=8)
+        self.text.tag_configure("heading3", font=(*THEME.font_text[:2], "bold"), spacing1=10)
+        self.text.tag_configure("item", lmargin1=6, lmargin2=15)
+        show_markdown(self.text, notes)
+        self._tidy_lines()
+
+    def _tidy_lines(self):
+        """Troca as linhas vazias da prévia por espaçamento e alinha o texto dos itens."""
+        self.text.configure(state="normal")
+        for number in range(int(self.text.index("end-1c").split(".")[0]), 0, -1):
+            start, end = f"{number}.0", f"{number + 1}.0"
+            line = self.text.get(start, end)
+            if not line.strip():
+                self.text.delete(start, end)
+            elif line.startswith("•"):
+                self.text.tag_add("item", start, end)
+        self.text.configure(state="disabled")
+
+    def dismiss(self, _event=None):
+        """Fecha pelo botão, Escape, Enter ou controle da janela."""
+        self.window.destroy()
         return "break"
 
 
@@ -1657,6 +1725,14 @@ class CadernoApp:
         self.root.bind("<Command-q>", self._close_app_shortcut)
         if self.root.tk.call("tk", "windowingsystem") == "aqua":
             self.root.createcommand("::tk::mac::Quit", self.close_app)
+
+    def show_release_notes(self):
+        """Abre as novidades sem tocar na base nem no rascunho; sem o texto, explica a ausência."""
+        try:
+            notes = load_release_notes(APP_VERSION)
+        except (OSError, ValueError):
+            notes = RELEASE_NOTES_UNAVAILABLE
+        return ReleaseNotesDialog(self.root, notes)
 
     def _close_app_shortcut(self, _event=None):
         self.close_app()
@@ -2898,7 +2974,7 @@ class CadernoApp:
             self.body_editor.focus_set()
             return
         self._ensure_body_preview()
-        self._populate_body_preview()
+        show_markdown(self.body_preview, self.body_editor.get("1.0", "end-1c"))
         self.body_editor.pack_forget()
         self.body_scrollbar.pack_forget()
         self.body_preview.pack(side="left", fill="both", expand=True)
@@ -2921,40 +2997,9 @@ class CadernoApp:
             self.body_content, orient="vertical", command=self.body_preview.yview,
         )
         self.body_preview.configure(yscrollcommand=self.preview_scrollbar.set)
-        self._configure_preview_tags()
+        configure_markdown_tags(self.body_preview)
         self.body_preview.bind("<Command-s>", self._save_shortcut)
         self.body_preview.bind("<Escape>", self._editor_escape_shortcut)
-
-    def _configure_preview_tags(self):
-        styles = {
-            "bold": {"font": (*THEME.font_text[:2], "bold")},
-            "italic": {"font": (*THEME.font_text[:2], "italic")},
-            "bold_italic": {"font": (*THEME.font_text[:2], "bold italic")},
-            "strike": {"overstrike": True},
-            "code": {"font": THEME.font_fixed, "background": "#e9ece7"},
-            "link": {"foreground": THEME.green, "underline": True},
-            "quote": {"foreground": THEME.muted, "lmargin1": 16, "lmargin2": 16},
-            "list": {"foreground": THEME.green},
-            "rule": {"foreground": THEME.muted},
-            "notice": {"foreground": THEME.muted, "font": THEME.font_label},
-        }
-        for level in range(1, 7):
-            styles[f"heading{level}"] = {"font": (*THEME.font_heading[:2], "bold")}
-        for name, options in styles.items():
-            self.body_preview.tag_configure(name, **options)
-
-    def _populate_body_preview(self):
-        self.body_preview.configure(state="normal")
-        self.body_preview.delete("1.0", "end")
-        for segment in render_markdown(self.body_editor.get("1.0", "end-1c")):
-            start = self.body_preview.index("end-1c")
-            self.body_preview.insert("end", segment.text)
-            end = self.body_preview.index("end-1c")
-            for style in segment.styles:
-                self.body_preview.tag_add(style, start, end)
-            if "bold" in segment.styles and "italic" in segment.styles:
-                self.body_preview.tag_add("bold_italic", start, end)
-        self.body_preview.configure(state="disabled")
 
     def _render_editor_actions(self):
         actions = tk.Frame(self.editor_panel, bg=THEME.state_panel)
@@ -3818,11 +3863,11 @@ def build_main_panel(parent: tk.Widget, app: CadernoApp) -> None:
     main = tk.Frame(parent, bg=THEME.paper)
     main.pack(side="left", fill="both", expand=True)
     app.main_panel = main
-    app.topbar = build_topbar(main)
+    app.topbar = build_topbar(main, app)
     build_library(main, app)
 
 
-def build_topbar(parent: tk.Widget) -> tk.Frame:
+def build_topbar(parent: tk.Widget, app: CadernoApp) -> tk.Frame:
     topbar = tk.Frame(
         parent,
         bg=THEME.paper,
@@ -3832,14 +3877,30 @@ def build_topbar(parent: tk.Widget) -> tk.Frame:
         highlightthickness=THEME.layout.highlight_thickness,
     )
     topbar.pack(fill="x")
-    tk.Label(
-        topbar,
-        text=f"Versão {APP_VERSION}",
-        bg=THEME.paper,
-        fg=THEME.sage,
-        font=THEME.font_label,
-    ).pack(side="right")
+    app.version_link = make_text_link(topbar, f"Versão {APP_VERSION}", app.show_release_notes)
+    app.version_link.pack(side="right")
     return topbar
+
+
+def make_text_link(parent: tk.Widget, label: str, command) -> tk.Label:
+    """Cria um texto discreto clicável, também alcançável por Tab e acionado por Enter ou Espaço."""
+    link = tk.Label(
+        parent, text=label, bg=THEME.paper, fg=THEME.sage, font=THEME.font_label,
+        cursor=CLICKABLE_CURSOR, takefocus=True, padx=4, pady=0,
+        highlightthickness=THEME.layout.highlight_thickness,
+        highlightbackground=THEME.paper, highlightcolor=THEME.green,
+    )
+
+    def activate(_event):
+        command()
+        return "break"
+
+    for sequence in ("<Button-1>", "<Return>", "<space>"):
+        link.bind(sequence, activate)
+    link.bind("<Enter>", lambda _event: link.configure(
+        fg=THEME.green, font=(*THEME.font_label, "underline")))
+    link.bind("<Leave>", lambda _event: link.configure(fg=THEME.sage, font=THEME.font_label))
+    return link
 
 
 def build_library(parent: tk.Widget, app: CadernoApp) -> None:
@@ -3932,6 +3993,41 @@ def build_empty_state(parent: tk.Widget, app: CadernoApp) -> None:
     )
     box.pack(fill="both", expand=True)
     app.state_area = box
+
+
+def configure_markdown_tags(widget: tk.Text) -> None:
+    """Define a aparência dos estilos produzidos por `render_markdown`."""
+    styles = {
+        "bold": {"font": (*THEME.font_text[:2], "bold")},
+        "italic": {"font": (*THEME.font_text[:2], "italic")},
+        "bold_italic": {"font": (*THEME.font_text[:2], "bold italic")},
+        "strike": {"overstrike": True},
+        "code": {"font": THEME.font_fixed, "background": "#e9ece7"},
+        "link": {"foreground": THEME.green, "underline": True},
+        "quote": {"foreground": THEME.muted, "lmargin1": 16, "lmargin2": 16},
+        "list": {"foreground": THEME.green},
+        "rule": {"foreground": THEME.muted},
+        "notice": {"foreground": THEME.muted, "font": THEME.font_label},
+    }
+    for level in range(1, 7):
+        styles[f"heading{level}"] = {"font": (*THEME.font_heading[:2], "bold")}
+    for name, options in styles.items():
+        widget.tag_configure(name, **options)
+
+
+def show_markdown(widget: tk.Text, source: str) -> None:
+    """Substitui o conteúdo por Markdown formatado e deixa o campo somente leitura."""
+    widget.configure(state="normal")
+    widget.delete("1.0", "end")
+    for segment in render_markdown(source):
+        start = widget.index("end-1c")
+        widget.insert("end", segment.text)
+        end = widget.index("end-1c")
+        for style in segment.styles:
+            widget.tag_add(style, start, end)
+        if "bold" in segment.styles and "italic" in segment.styles:
+            widget.tag_add("bold_italic", start, end)
+    widget.configure(state="disabled")
 
 
 def make_button(

@@ -1,8 +1,35 @@
 # Changelog
 
-## 1.4.3 — escrita contínua e refinamento visual
+Registro das funcionalidades por versão do Caderno. As versões do aplicativo preservam o formato de cofre CPV1 v1; não houve migração do formato entre estas entregas.
 
-A numeração passa da 1.4.1 para a 1.4.3: a 1.4.2 existiu só como etapa de desenvolvimento e não teve commit nem pacote.
+O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos". Escreva essa parte em linguagem simples; o restante fica só neste arquivo.
+
+## 1.4.4 — abertura mais rápida e menos memória
+
+- **Abrir uma base** ficou de cinco a seis vezes mais rápido: uma base comum abre em menos de meio segundo depois da senha.
+- **Salvar e trocar de nota** também ficaram mais rápidos em bases grandes, que agora usam menos memória.
+- **A proteção da senha é a mesma**, e suas bases continuam compatíveis.
+- **Novidades no aplicativo:** clique na versão, no canto superior direito, para ver o que mudou em cada uma.
+
+### Detalhes técnicos
+
+Medições únicas na mesma máquina arm64, com cofres sintéticos e a janela real:
+
+| Cofre | Ação | 1.4.3 | 1.4.4 |
+|---|---|---|---|
+| 0,1 MB | Abrir | 2,19 s | 0,34 s |
+| 9 MB | Abrir | 2,47 s | 0,44 s |
+| 90 MB de texto | Abrir | 4,50 s | 0,86 s |
+| 90 MB de texto | Trocar de nota | 0,32 s | 0,12 s |
+| 90 MB de texto | Salvar | 2,54 s | 0,60 s |
+
+- **PyNaCl recompilado com otimização** por `scripts/build_pynacl.command`: mesma versão 1.6.2, código-fonte oficial com hash fixado. O perfil Argon2id, a cifra e o formato CPV1 não mudaram, e as duas versões abrem os cofres uma da outra.
+- **Menos cópias:** o cofre aberto guarda o documento já lido, em estrutura somente leitura, em vez de um segundo texto JSON relido a cada ação. Com 90 MB de texto, o pico de memória caiu de 718 para 576 MB. Em cofres pequenos a memória não muda: o pico vem dos 256 MiB exigidos pelo Argon2id.
+- **Proteções:** um cofre de referência gravado pela 1.4.3 acusa mudanças acidentais de formato, e o empacotamento recusa a wheel lenta e registra a libsodium usada.
+- **Janela de novidades:** o texto vem deste arquivo, filtrado por `release_notes.py`, e vai dentro do `.app`. A build para se a versão atual não tiver novidades.
+- Pacote 1.4.4 ainda não montado.
+
+## 1.4.3 — escrita contínua e refinamento visual
 
 ### Escrita
 
@@ -25,8 +52,9 @@ A numeração passa da 1.4.1 para a 1.4.3: a 1.4.2 existiu só como etapa de des
 - ⌘Z logo após abrir uma nota não apaga mais o texto carregado.
 - Ao sair da escrita expandida, o bloco de imagens volta à posição correta, abaixo dos metadados.
 
-### Entrega
+### Detalhes técnicos
 
+- A numeração passa da 1.4.1 para a 1.4.3: a 1.4.2 existiu só como etapa de desenvolvimento e não teve commit nem pacote.
 - O formato CPV1 não mudou; as bases existentes continuam compatíveis.
 - Suíte completa: 376 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Aceite manual da cópia instalada pendente.
 - ZIP local: `build/v1.4.3/Caderno-1.4.3-arm64.zip`. SHA-256: `2e53924ef044ff4448f0c0badd73f0b42f5e11d9ed57b14e83c44d91ccefe4df`. Fonte: `d7f49e4318f364b987af7b1865cf68925ead078349ca889d54fe244817c50b3f`, commit `07c64b0`.
@@ -36,34 +64,46 @@ A numeração passa da 1.4.1 para a 1.4.3: a 1.4.2 existiu só como etapa de des
 - No modo Expandir escrita, **Modo Carta** centraliza uma folha de largura fixa, com área de texto inspirada na largura do Word em zoom de 100%; **Largura ampla** restaura o campo fluido.
 - A folha mantém a largura e o alinhamento central ao redimensionar ou maximizar a janela. O fundo e a página usam cores da paleta existente.
 - O clique direito numa coleção oferece **Renomear** e **Nova nota nesta coleção**; Control-clique também abre o menu no Mac.
+
+### Detalhes técnicos
+
 - A versão preserva a compatibilidade com bases CPV1 v1.
 - Suíte completa: 370 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados; ZIP íntegro, assinatura válida e executável arm64.
 - A prova gráfica do App Sandbox passou no pacote sem alterações. O código -6 anterior ocorre quando o probe é iniciado dentro de outro sandbox; o executor agora detecta essa condição e informa que a prova não foi executada. A leitura de relatórios `.ips` também foi corrigida. Aceite manual da janela e da cópia instalada permanece pendente.
 - ZIP local: `build/v1.4.1/Caderno-1.4.1-arm64.zip`. SHA-256: `9ea2c17f0e2463de69a830c5ca0089199ef3bc2e59fb54e9e21a335b8b09a56c`. Fonte: `c015a67b018fa9ea7f68cabff7206ee3e772e20e89b368832e9d250e25c98f5f`, commit `3472e9d`.
 
-## 1.4 — sandbox e validação local (31/12/2026)
+## 1.4 — validação no Mac (31/12/2026)
+
+Versão dedicada à validação do aplicativo no Mac, sem recursos novos.
+
+### Detalhes técnicos
 
 - Corrige a montagem do probe do App Sandbox e a verificação de anexos reabertos.
 - Probe empacotado passou no Mac, incluindo recusas de escrita fora do container, GUI Tk, CPV1 e integridade do alvo externo.
 - Suíte completa: 366 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados.
 - ZIP arm64 extraído e conferido. Aceite manual da cópia instalada em Aplicativos aprovado pelo usuário com dados sintéticos.
 
-Registro das funcionalidades por versão do Caderno. As versões do aplicativo preservam o formato de cofre CPV1 v1; não houve migração do formato entre estas entregas.
+## 1.3 — colagem de imagens e atalhos (27/12/2026)
 
-## 1.3 — rebuild arm64 (27/12/2026)
-
-- Colar imagem PNG/TIFF do clipboard pelo botão **Colar imagem** ou ⌘V/Ctrl+V; paste de texto permanece normal.
-- Renomear imagens anexadas no editor. A extensão acompanha o MIME detectado, e o nome novo é persistido junto com o snapshot cifrado ao salvar.
+- Copiar uma imagem PNG/TIFF e colá-la na nota com o botão **Colar imagem** ou ⌘V/Ctrl+V; colar texto continua normal.
+- Renomear imagens anexadas no editor. A extensão é preservada, e o nome novo é gravado ao salvar a nota.
 - Atalhos ⌘J para ir ao corpo, ⌘F para buscar notas e ⌘K para localizar uma coleção por digitação, setas e Enter.
+
+### Detalhes técnicos
+
 - Mantém visualização ampliada e remoção confirmada de anexos, exportação Markdown, filtro por clique nas coleções e os controles de segurança CPV1.
 - A build 1.3 anterior foi arquivada em `build/lixo/`; esta rebuild incorpora os atalhos adicionados depois daquele pacote. Suíte completa: 363 testes aprovados. Probes empacotados do cofre, assinatura e ZIP íntegro conferidos.
 - Pacote instalável: `build/v1.3/Caderno-1.3-arm64.zip`. Em 27/12, o aceite gráfico ficou pendente.
 - Em 31/12, o probe corrigido passou no App Sandbox e confirmou a reabertura dos anexos e a preservação do arquivo externo. O roteiro manual da v1.3 também passou com dados sintéticos, incluindo a autorização da pasta, a reabertura da nota e a restauração do backup.
 
-## 1.2 — versão de código; sem build independente arquivada
+## 1.2 — exportação e filtro por coleção
 
 - Exportar a nota aberta para Markdown na pasta do cofre, com confirmação e sem substituir arquivos existentes.
 - Filtrar notas ao clicar numa coleção da barra lateral; clicar nela de novo limpa o filtro. Cursores de mão nos controles clicáveis.
+
+### Detalhes técnicos
+
+- Versão de código; sem build independente arquivada.
 
 ## 1.1
 
@@ -72,6 +112,10 @@ Registro das funcionalidades por versão do Caderno. As versões do aplicativo p
 
 ## 1.0
 
-- Notas locais num arquivo CPV1 cifrado, com Argon2id e secretstream XChaCha20-Poly1305.
+- Notas locais num único arquivo cifrado, protegido por senha.
 - Criar, escolher, abrir e fechar cofres; editar e organizar notas por coleções e hashtags; favoritos, busca, filtros, ordenação e calendário.
-- Editor e prévia Markdown, modo de foco e distribuição inicial arm64 para macOS.
+- Editor e prévia Markdown, modo de foco e distribuição inicial para Mac com Apple Silicon.
+
+### Detalhes técnicos
+
+- Formato CPV1, com Argon2id e secretstream XChaCha20-Poly1305. Pacote arm64.

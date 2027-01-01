@@ -299,11 +299,15 @@ def _decrypt(path, password, bindings, state, tag_message, tag_final):
                     raise InvalidVaultError("Conteúdo do cofre excede o limite")
                 plaintext.extend(message)
         _require_eof(source)
-    return _parse_plaintext(bytes(plaintext)), key, salt
+    return _parse_plaintext(plaintext), key, salt
 
 
-def _parse_plaintext(raw: bytes) -> VaultSnapshot:
-    """Valida framing, manifesto e schema antes de construir o snapshot imutável."""
+def _parse_plaintext(plaintext: bytes | bytearray) -> VaultSnapshot:
+    """Valida framing, manifesto e schema antes de construir o snapshot imutável.
+
+    Lê por memoryview: fatiar bytes duplicaria textos e imagens na memória.
+    """
+    raw = memoryview(plaintext)
     if len(raw) > MAX_PLAINTEXT:
         raise InvalidVaultError("Conteúdo do cofre excede o limite")
     if len(raw) < 5 or raw[0] != 1:
@@ -311,7 +315,7 @@ def _parse_plaintext(raw: bytes) -> VaultSnapshot:
     manifest_size = struct.unpack_from(">I", raw, 1)[0]
     if manifest_size > MAX_MANIFEST or 5 + manifest_size > len(raw):
         raise InvalidVaultError("Manifesto CPV1 inválido")
-    manifest = json.loads(raw[5:5 + manifest_size].decode("utf-8"), object_pairs_hook=reject_duplicate_keys)
+    manifest = json.loads(str(raw[5:5 + manifest_size], "utf-8"), object_pairs_hook=reject_duplicate_keys)
     if (not isinstance(manifest, dict) or set(manifest) != {"document", "attachments"}
             or not isinstance(manifest.get("document"), dict)):
         raise InvalidVaultError("Documento inválido")
@@ -343,7 +347,7 @@ def _validate_outer_descriptors(descriptors: list):
             raise InvalidVaultError("Tamanho de anexo inválido")
 
 
-def _parse_attachments(raw: bytes, pos: int, descriptors: list) -> tuple[VaultAttachment, ...]:
+def _parse_attachments(raw: memoryview, pos: int, descriptors: list) -> tuple[VaultAttachment, ...]:
     """Confere IDs, referências e tamanhos dos anexos contra o manifesto autenticado."""
     expected = {str(item["id"]): item for item in descriptors}
     if len(expected) != len(descriptors):
@@ -358,7 +362,7 @@ def _parse_attachments(raw: bytes, pos: int, descriptors: list) -> tuple[VaultAt
         pos += 3
         if pos + ident_size + 8 > len(raw):
             raise InvalidVaultError("Registro de anexo truncado")
-        ident = raw[pos:pos + ident_size].decode("utf-8")
+        ident = str(raw[pos:pos + ident_size], "utf-8")
         pos += ident_size
         size = struct.unpack_from(">Q", raw, pos)[0]
         pos += 8
@@ -368,7 +372,7 @@ def _parse_attachments(raw: bytes, pos: int, descriptors: list) -> tuple[VaultAt
         seen.add(ident)
         if pos + size > len(raw):
             raise InvalidVaultError("Dados de anexo truncados")
-        found.append(VaultAttachment(ident, expected[ident]["name"], expected[ident]["media_type"], raw[pos:pos + size]))
+        found.append(VaultAttachment(ident, expected[ident]["name"], expected[ident]["media_type"], bytes(raw[pos:pos + size])))
         pos += size
     if pos != len(raw) or {a.id for a in found} != set(expected):
         raise InvalidVaultError("Registros extras ou ausentes")

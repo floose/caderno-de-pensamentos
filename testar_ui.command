@@ -31,9 +31,9 @@ if ! "$PYTHON_BIN" -c 'import tkinter, nacl, pytest, PIL' >/dev/null 2>&1; then
 fi
 
 if [ "${1:-}" = "--sandbox" ] || [ "${1:-}" = "--sandbox-documentos" ]; then
-    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4.3}"
+    BUILD_ROOT="${CADERNO_BUILD_DIR:-$PROJECT_ROOT/build/v1.4.4}"
     APP="$BUILD_ROOT/dist/Caderno.app"
-    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4.3 scripts/build_macos_app.command --build-only.'
+    [ -x "$APP/Contents/MacOS/Caderno" ] || fail 'Construa o app com CADERNO_BUILD_DIR=build/v1.4.4 scripts/build_macos_app.command --build-only.'
     cd "$PROJECT_ROOT" || fail 'Não consegui entrar no projeto.'
     export PYTHONPATH="$PROJECT_ROOT/src"
     export PYTHONDONTWRITEBYTECODE=1
@@ -91,7 +91,7 @@ printf 'Executando os testes automatizados da UI...\n'
     tests/test_ui.py tests/test_ui_notes.py tests/test_ui_session_cleanup.py tests/test_preferences.py \
     tests/test_ui_contrast.py tests/test_ui_layout.py tests/test_markdown_preview.py \
     tests/test_image_attachments.py tests/test_clipboard_images.py tests/test_ui_calendar.py \
-    tests/test_ui_write_audit.py tests/test_sandbox_paths.py
+    tests/test_ui_write_audit.py tests/test_sandbox_paths.py tests/test_release_notes.py
 TEST_STATUS=$?
 if [ "$TEST_STATUS" -ne 0 ]; then
     printf 'Os testes da UI falharam; o aplicativo não será iniciado.\n'
@@ -122,9 +122,11 @@ fi
 printf '\nAbrindo o Caderno com perfil de teste em: %s\n' "$TEST_DATA_DIR"
 printf 'Use somente cofres sintéticos neste perfil de teste.\n\n'
 printf 'Passe o mouse sobre Criar base e Escolher base. Os controles ativos devem mostrar a mão do macOS e realçar suavemente; os desativados ficam com a seta. Novo texto deve ficar neutro até abrir a base. Confira a mão sobre a contagem vermelha clicável do calendário. No corpo da nota, confira o cursor de texto em I.\n'
-printf 'Novidades da 1.4.3, entrada: confira Versão 1.4.3 à direita, Caderno de pensamentos na barra lateral e Seu arquivo pessoal destacado. Sem base aberta não deve haver contadores, busca, filtros nem calendário. Escolher base e Criar base ficam lado a lado, com a mesma largura; abaixo, o texto explica por que o Caderno pede uma pasta. Repita com a janela no menor tamanho.\\n'
-printf 'Novidades da 1.4.3, salvar: em uma nota longa, pressione ⌃⌘L (Control + Command + L); a escrita deve expandir já em Modo Carta. Role até o meio, selecione um trecho e pressione ⌘S: modo, folha, seleção, cursor e rolagem não devem mudar, e ⌘Z ainda deve desfazer a última edição. ⌃⌘L alterna Carta e Largura ampla. Repita em Largura ampla, em Visualizar e no editor normal. ⌘N em Modo Carta deve abrir a nota nova também em Carta. Ao sair, título, coleção, imagens e texto devem voltar nessa ordem.\\n'
-printf 'Novidades da 1.4.3, editor: na menor janela, Excluir nota, Descartar alterações e Salvar devem aparecer inteiros, inclusive em Visualizar e com uma imagem anexada. Sem imagens, a área mostra só Nenhuma imagem. Um título longo termina com reticências na lista. Abra uma nota e pressione ⌘Z sem editar: o texto não deve sumir.\\n'
+printf 'Novidades da 1.4.4, desempenho: abra uma base; depois da senha, a espera deve ser bem menor que na 1.4.3 (menos de 1 segundo numa base comum em Apple Silicon). Uma senha errada ainda deve ser recusada. Salve, feche e abra de novo: notas e imagens devem continuar iguais. Se a abertura ainda levar cerca de 2 segundos, rode scripts/build_pynacl.command --install.\n'
+printf 'Novidades da 1.4.4, link da versão: passe o mouse sobre Versão 1.4.4, no canto superior direito; o texto deve ficar sublinhado, com a mão do macOS. Clique: a janela Novidades da versão 1.4.4 deve começar por esta versão e rolar até a 1.0, sem hashes nem dados de build. Feche com Escape, com Fechar e com o botão vermelho. Repita sem base e com um rascunho não salvo, que deve continuar intacto. Use Tab até o link e Enter para abrir pelo teclado.\n'
+printf 'Novidades da 1.4.3, entrada: confira Versão 1.4.4 à direita, Caderno de pensamentos na barra lateral e Seu arquivo pessoal destacado. Sem base aberta não deve haver contadores, busca, filtros nem calendário. Escolher base e Criar base ficam lado a lado, com a mesma largura; abaixo, o texto explica por que o Caderno pede uma pasta. Repita com a janela no menor tamanho.\n'
+printf 'Novidades da 1.4.3, salvar: em uma nota longa, pressione ⌃⌘L (Control + Command + L); a escrita deve expandir já em Modo Carta. Role até o meio, selecione um trecho e pressione ⌘S: modo, folha, seleção, cursor e rolagem não devem mudar, e ⌘Z ainda deve desfazer a última edição. ⌃⌘L alterna Carta e Largura ampla. Repita em Largura ampla, em Visualizar e no editor normal. ⌘N em Modo Carta deve abrir a nota nova também em Carta. Ao sair, título, coleção, imagens e texto devem voltar nessa ordem.\n'
+printf 'Novidades da 1.4.3, editor: na menor janela, Excluir nota, Descartar alterações e Salvar devem aparecer inteiros, inclusive em Visualizar e com uma imagem anexada. Sem imagens, a área mostra só Nenhuma imagem. Um título longo termina com reticências na lista. Abra uma nota e pressione ⌘Z sem editar: o texto não deve sumir.\n'
 printf 'Coleções na barra lateral: o + deve ficar centralizado com Coleções; ⌘K deve aparecer como atalho de busca rápida de coleções.\n'
 printf 'Coleções: com notas em ao menos duas coleções, clique em cada nome e confira que a lista mostra somente aquela coleção, que a ativa fica realçada e que o contador de filtros acompanha. Clique de novo nela para limpar só esse filtro. Combine com busca, hashtags, favoritas e calendário. O rascunho aberto deve continuar intacto. A mão do macOS deve aparecer sobre coleções e botões ativos; confira também na miniatura que abre a imagem.\n'
 printf 'Crie uma base sintética vazia e pressione ⌘N, indicado em Novo texto. O título da nova nota deve receber o cursor. Salve duas notas hoje. No Calendário, confira o dia e a contagem na mesma linha (ex.: 15 · 2). Clique no 2 vermelho para filtrar.\n'
