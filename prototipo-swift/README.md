@@ -28,6 +28,14 @@ prototipo-swift/scripts/montar_app.command             # build/swift/Caderno Swi
 prototipo-swift/testar_ui.command --app                # roteiro no aplicativo montado
 ```
 
+## Ícone
+
+`macos/icone.png` mostra a Hipátia em branco sobre o azul do macOS, nas mesmas proporções do ícone da versão em Python. Para alterar as cores, edite `scripts/gerar_icone.swift` e rode:
+
+```sh
+swift prototipo-swift/scripts/gerar_icone.swift src/caderno/assets/icon.png prototipo-swift/macos/icone.png
+```
+
 ## Diferenças em relação à 1.4.7 em Python
 
 - Um único seletor do macOS escolhe ou cria a base. Não há mais a etapa de autorizar a pasta: o acesso vale só para o arquivo.

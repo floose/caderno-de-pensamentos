@@ -34,8 +34,8 @@ cp "$ROOT/src/caderno/assets/icon.png" "$CONTENTS/Resources/simbolo.png"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$ROOT/src" "$ROOT/.venv/bin/python" -m caderno.release_notes \
     --version "$VERSION" --output "$CONTENTS/Resources/novidades.md"
 for SIZE in 16 32 128 256 512; do
-    sips -z $SIZE $SIZE "$ROOT/src/caderno/assets/icon.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}.png" >/dev/null
-    sips -z $((SIZE * 2)) $((SIZE * 2)) "$ROOT/src/caderno/assets/icon.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}@2x.png" >/dev/null
+    sips -z $SIZE $SIZE "$PACKAGE/macos/icone.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}.png" >/dev/null
+    sips -z $((SIZE * 2)) $((SIZE * 2)) "$PACKAGE/macos/icone.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}@2x.png" >/dev/null
 done
 iconutil -c icns "$WORK/Caderno.iconset" -o "$CONTENTS/Resources/Caderno.icns"
 cat > "$CONTENTS/Info.plist" <<PLIST
