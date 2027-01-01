@@ -4,6 +4,20 @@ Registro das funcionalidades por versão do Caderno. As versões do aplicativo p
 
 O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos". Escreva essa parte em linguagem simples; o restante fica só neste arquivo.
 
+## 1.4.7 — mais imagens
+
+- **Sem limite de quantidade de imagens.** Antes, cada base aceitava no máximo 256. Agora vale só o espaço: 100 MB por base e 8 MiB por imagem.
+- **Tamanho de cada imagem.** Na nota, o tamanho em kB aparece ao lado do nome, assim que a imagem é anexada ou colada.
+- **Mais imagens à vista.** A lista de imagens da nota mostra até três por vez, conforme a altura da janela.
+- **Aviso mais claro.** Se a base atingir o máximo de itens internos, que soma notas, etiquetas e imagens, o aplicativo explica a causa.
+- **Atenção:** uma base com mais de 256 imagens não abre em versões anteriores à 1.4.7. As bases atuais continuam abrindo sem conversão.
+
+### Detalhes técnicos
+
+- O teto de anexos saiu de `vault/codec.py` e `vault/schema.py`. O formato CPV1 não mudou; o limite de 100.000 valores do documento continua protegendo a leitura.
+- `CapacityExceededError("items")` identifica esse limite na gravação. Na leitura, o excesso continua sendo `InvalidVaultError`.
+- Pacote 1.4.7 ainda não montado.
+
 ## 1.4.6 — pacote sem dados do computador
 
 - **Mais privacidade ao compartilhar o aplicativo.** O pacote deixa de incluir o nome de usuário e as pastas do Mac em que foi montado. Suas bases, notas e senhas nunca fizeram parte dele.

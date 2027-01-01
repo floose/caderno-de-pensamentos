@@ -6,8 +6,9 @@ import re
 from datetime import datetime, timedelta
 from typing import Iterable
 
-from .model import InvalidVaultError, VaultAttachment
+from .model import CapacityExceededError, InvalidVaultError, VaultAttachment
 
+MAX_DOCUMENT_ITEMS = 100_000
 ROOT_KEYS = {"schema_version", "collections", "attachments", "entries"}
 COLLECTION_KEYS = {"id", "name"}
 ENTRY_KEYS = {
@@ -52,8 +53,9 @@ def _check_complexity(document: dict):
 
 
 def _check_queue_size(discovered: int, children: int):
-    if discovered + children > 100_000:
-        _invalid("estrutura excede limite de valores")
+    """Limita notas, etiquetas e anexos em conjunto; não há teto próprio de anexos."""
+    if discovered + children > MAX_DOCUMENT_ITEMS:
+        raise CapacityExceededError("items")
 
 
 def _string(value, label: str, nonempty=True, max_length=4096) -> str:
@@ -146,7 +148,7 @@ def _validate_entry_lists(entry: dict):
 
 
 def _validate_descriptors(items: list, entry_ids: set[str], all_ids: set) -> dict[str, dict]:
-    if not isinstance(items, list) or len(items) > 256:
+    if not isinstance(items, list):
         _invalid("attachments precisa ser uma lista")
     descriptors = {}
     for item in items:

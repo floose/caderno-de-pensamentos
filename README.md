@@ -1,6 +1,6 @@
-# Caderno de Pensamentos 1.4.6
+# Caderno de Pensamentos 1.4.7
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)). A versão 1.4.6 retira do pacote os caminhos do computador em que foi montado. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)). A versão 1.4.7 elimina o limite de 256 imagens por base e mostra o tamanho de cada imagem; está em teste na fonte, e o último pacote montado é o da 1.4.6. A versão 1.4.6 retira do pacote os caminhos do computador em que foi montado. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
 
 ## Instalar no Mac
 
@@ -69,14 +69,15 @@ Cada base tem quatro limites. Vale o que for atingido primeiro:
 | Limite | Valor | O que conta |
 |---|---|---|
 | Conteúdo | 100 MB | Títulos, textos e imagens |
-| Imagens | 256 por base, até 8 MiB e 12 milhões de pixels cada | Soma de todas as notas |
-| Itens internos | 100.000 | Cada nota usa 11, mais 1 por etiqueta |
+| Imagens | Até 8 MiB e 12 milhões de pixels cada, sem limite de quantidade | Cada imagem anexada |
+| Itens internos | 100.000 | Cada nota usa 11, cada etiqueta 1 e cada imagem 6 |
 | Estrutura | 10 MiB | Datas, identificadores, etiquetas e outros metadados |
 
 Na prática:
 
 - O aplicativo ainda não mostra quanto da base está em uso. Se um limite for ultrapassado, ele recusa o salvamento, preserva o arquivo anterior e mantém o rascunho no editor.
-- Ao passar do limite de itens internos, o aviso é genérico e não cita a causa.
+- Uma base com mais de 256 imagens só abre na versão 1.4.7 ou posterior. Versões antigas a recusam, sem danificá-la.
+- O tamanho de cada imagem, em kB, aparece ao lado do nome na nota.
 - Fotos de 4032 × 3024 pixels, comuns em celulares, passam do limite por pouco. Reduza-as antes de anexar.
 - Prefira anexar o arquivo de uma foto a colá-la. A imagem colada é convertida para PNG e ocupou de 7 a 8 vezes mais que o JPEG nos testes.
 
@@ -88,13 +89,13 @@ As estimativas abaixo usam o codificador real do cofre e conteúdo sintético; f
 |---|---|
 | Só texto | 14 a 15 milhões de palavras, ou cerca de 190 livros de 75 mil palavras |
 | Notas com 2 etiquetas | até 7.691 (9.090 sem etiquetas) |
-| Capturas de tela simples (0,1 a 0,3 MB) | 256, pelo limite de quantidade |
+| Capturas de tela simples (0,1 a 0,3 MB) | cerca de 330 a 1.000 |
 | Fotos JPEG reduzidas (0,8 MB) | cerca de 125 |
 | Fotos JPEG de 12 MP (3 MB) | cerca de 32 |
 | Imagens de 8 MiB | 11 |
 
 - **Texto:** a 1.000 palavras por dia, encher os 100 MB levaria cerca de 40 anos.
-- **Uso misto:** 2.000 notas de 300 palavras ocupam cerca de 4 MB. Ainda cabem 256 imagens de até 0,37 MB cada.
+- **Uso misto:** 2.000 notas de 300 palavras ocupam cerca de 4 MB. Ainda cabem cerca de 950 capturas de 0,1 MB ou 320 de 0,3 MB.
 - **Muitas notas curtas:** o número de notas acaba antes do espaço. Com 2 etiquetas em cada, uma nota por dia leva cerca de 21 anos para atingir o limite; cinco por dia, cerca de 4 anos.
 - **Muitas fotos:** aqui os 100 MB pesam. Reduza as imagens ou divida o conteúdo em mais de uma base; cada uma tem seus próprios limites.
 

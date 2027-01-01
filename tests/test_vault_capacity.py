@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from caderno.vault import api, codec
+from caderno.vault import api, codec, schema
 from caderno.vault.model import CapacityExceededError, InvalidVaultError, VaultAttachment, VaultSnapshot
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -202,10 +202,10 @@ def test_writer_boundaries_include_utf8_json_and_record_overhead(tmp_path, monke
 
 
 @pytest.mark.parametrize("offset", [-1, 0, 1])
-@pytest.mark.parametrize("limit", ["MAX_ATTACHMENT", "MAX_AGGREGATE", "MAX_ATTACHMENTS"])
+@pytest.mark.parametrize("limit", ["MAX_ATTACHMENT", "MAX_AGGREGATE"])
 def test_attachment_boundaries(monkeypatch, limit, offset):
     snapshot = capacity_snapshot()
-    size = len(snapshot.attachments) if limit == "MAX_ATTACHMENTS" else len(snapshot.attachments[0].data)
+    size = len(snapshot.attachments[0].data)
     monkeypatch.setattr(codec, limit, size + offset)
     if offset < 0:
         with pytest.raises(ValueError) as error:
@@ -213,6 +213,40 @@ def test_attachment_boundaries(monkeypatch, limit, offset):
         assert error.value.reason == "attachment"
     else:
         assert b"".join(codec._records(snapshot)) == raw_records(snapshot)
+
+
+def many_images_snapshot(count):
+    """Monta uma nota com muitos anexos pequenos, acima do antigo teto de 256."""
+    document = json.loads((FIXTURES / "cofre_exemplo.json").read_text(encoding="utf-8"))
+    document["entries"] = document["entries"][:1]
+    identifiers = [f"image-{index}" for index in range(count)]
+    document["entries"][0]["attachments"] = identifiers
+    document["attachments"] = [
+        {"id": item, "entry_id": "fixture-entry-1", "filename": "pixel.png", "media_type": "image/png"}
+        for item in identifiers
+    ]
+    data = (FIXTURES / "pixel.png").read_bytes()
+    return VaultSnapshot(document, [VaultAttachment(i, "pixel.png", "image/png", data) for i in identifiers])
+
+
+def test_vault_has_no_image_count_limit(tmp_path):
+    snapshot = many_images_snapshot(1000)
+    target = tmp_path / "images.cpv"
+    api.create_vault(target, PASSWORD, snapshot).close()
+    reopened = api.open_vault(target, PASSWORD)
+    assert_snapshot_equal(reopened.snapshot, snapshot)
+    reopened.close()
+
+
+def test_item_limit_is_a_capacity_error_on_write_and_invalid_on_read(monkeypatch):
+    snapshot = many_images_snapshot(20)
+    raw = raw_records(snapshot)
+    monkeypatch.setattr(schema, "MAX_DOCUMENT_ITEMS", 100)
+    with pytest.raises(CapacityExceededError) as error:
+        list(codec._records(snapshot))
+    assert error.value.reason == "items"
+    with pytest.raises(InvalidVaultError):
+        codec._parse_plaintext(raw)
 
 
 @pytest.mark.parametrize("offset", [-1, 0, 1])

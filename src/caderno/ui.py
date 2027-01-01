@@ -43,7 +43,7 @@ else:
 
 ButtonVariant = Literal["primary", "secondary"]
 DEFAULT_SORT_MODE = "updated_desc"
-APP_VERSION = "1.4.6"
+APP_VERSION = "1.4.7"
 CLICKABLE_CURSOR = "pointinghand"
 NEW_ENTRY_LABEL = "+  Novo texto    ⌘N"
 NOTE_FOCUS_SHORTCUT_LABEL = "⌃⌘E"
@@ -89,6 +89,20 @@ def word_count_label(body: str) -> str:
     """Conta palavras e números do corpo Markdown, preservando hífens e apóstrofos internos."""
     count = sum(1 for _ in WORD_PATTERN.finditer(unicodedata.normalize("NFC", body)))
     return "1 palavra" if count == 1 else f"{count} palavras"
+
+
+def attachment_list_height(window_height: int) -> int:
+    """Altura máxima da lista de imagens: divide com o texto o que excede a janela mínima."""
+    layout = THEME.layout
+    spare = max(0, window_height - layout.minimum_window_size[1])
+    # Cada linha extra exige uma linha e meia de folga; a sobra amplia o texto.
+    rows = 1 + 2 * spare // (3 * layout.attachment_row_height)
+    return min(rows, layout.attachment_max_rows) * layout.attachment_row_height
+
+
+def format_image_size(size: int) -> str:
+    """Mostra em kB (1.000 bytes) o espaço que a imagem ocupa, com ponto nos milhares."""
+    return f"{max(1, round(size / 1000)):,} kB".replace(",", ".")
 
 
 def ellipsize(text: str, max_width: int, measure) -> str:
@@ -172,7 +186,8 @@ class UILayout:
     list_inner_padding: int
     field_inner_padding: int
     editor_text_padding: tuple
-    attachment_list_max_height: int
+    attachment_row_height: int
+    attachment_max_rows: int
     focus_padding: tuple
     focus_editor_horizontal_margin: int
     focus_letter_page_width: int
@@ -291,7 +306,7 @@ THEME = UITheme(
         unsaved_dialog_size=(520, 220), unsaved_dialog_padding=24,
         notes_list_width=190, notes_list_gap=18, list_inner_padding=5,
         field_inner_padding=6, editor_text_padding=(12, 10),
-        attachment_list_max_height=60, focus_padding=(24, 16),
+        attachment_row_height=60, attachment_max_rows=3, focus_padding=(24, 16),
         focus_editor_horizontal_margin=48,
         focus_letter_page_width=816, focus_letter_page_padding=96,
         focus_letter_page_vertical_padding=48,
@@ -1826,6 +1841,7 @@ class CadernoApp:
         root.title("Caderno de Pensamentos")
         root.geometry(f"{THEME.layout.window_size[0]}x{THEME.layout.window_size[1]}")
         root.minsize(*THEME.layout.minimum_window_size)
+        root.bind("<Configure>", self._on_window_resize, add="+")
         root.configure(bg=THEME.paper)
         self._configure_close_handlers()
         root.bind("<Command-n>", self._new_entry_shortcut)
@@ -2863,7 +2879,7 @@ class CadernoApp:
         list_area = tk.Frame(panel, bg=THEME.state_panel)
         self.attachment_list_area = list_area
         self.attachment_canvas = tk.Canvas(
-            list_area, height=THEME.layout.attachment_list_max_height, bg=THEME.state_panel, relief="flat",
+            list_area, height=THEME.layout.attachment_row_height, bg=THEME.state_panel, relief="flat",
             highlightthickness=0,
         )
         scrollbar = tk.Scrollbar(
@@ -2876,10 +2892,7 @@ class CadernoApp:
         )
         self.attachment_list.bind(
             "<Configure>",
-            lambda event: self.attachment_canvas.configure(
-                scrollregion=self.attachment_canvas.bbox("all"),
-                height=min(event.height, THEME.layout.attachment_list_max_height),
-            ),
+            lambda _event: self._fit_attachment_list(),
         )
         self.attachment_canvas.bind(
             "<Configure>",
@@ -2889,6 +2902,22 @@ class CadernoApp:
         )
         self.attachment_canvas.pack(side="left", fill="x", expand=True)
         scrollbar.pack(side="right", fill="y")
+
+    def _on_window_resize(self, event):
+        """Reajusta a lista de imagens; ignora eventos dos controles internos."""
+        if event.widget is self.root:
+            self._fit_attachment_list()
+
+    def _fit_attachment_list(self):
+        """Mostra as imagens que cabem na altura da janela, sem espaço vazio; sem editor, não faz nada."""
+        canvas = getattr(self, "attachment_canvas", None)
+        if canvas is None or not canvas.winfo_exists():
+            return
+        limit = attachment_list_height(self.root.winfo_height())
+        canvas.configure(
+            scrollregion=canvas.bbox("all"),
+            height=min(self.attachment_list.winfo_reqheight(), limit),
+        )
 
     def _refresh_attachment_list(self):
         for child in self.attachment_list.winfo_children():
@@ -2912,10 +2941,6 @@ class CadernoApp:
             photo = ImageTk.PhotoImage(thumbnail, master=self.root)
             self.attachment_photo_refs.append(photo)
             self._add_thumbnail(row, photo, attachment)
-            tk.Label(
-                row, text=attachment.name, bg=THEME.state_panel,
-                fg=THEME.ink, font=THEME.font_tiny,
-            ).pack(side="left", fill="x", expand=True, anchor="w")
             make_button(
                 row, "Renomear", "secondary", pady=3,
                 command=lambda item_id=attachment.id: self.rename_image_attachment(item_id),
@@ -2924,6 +2949,30 @@ class CadernoApp:
                 row, "Remover", "secondary", pady=3,
                 command=lambda item_id=attachment.id: self.remove_image_attachment(item_id),
             ).pack(side="right")
+            self._add_attachment_caption(row, attachment)
+
+    def _add_attachment_caption(self, row, attachment):
+        """Mostra nome e tamanho; encurta só o nome para o tamanho seguir visível."""
+        caption = tk.Frame(row, bg=THEME.state_panel)
+        caption.pack(side="left", fill="x", expand=True)
+        name = tk.Label(
+            caption, text=attachment.name, bg=THEME.state_panel, fg=THEME.ink, font=THEME.font_tiny,
+        )
+        size = tk.Label(
+            caption, text=f"· {format_image_size(len(attachment.data))}",
+            bg=THEME.state_panel, fg=THEME.muted, font=THEME.font_tiny,
+        )
+        name.pack(side="left")
+        size.pack(side="left")
+        measure = font.Font(root=self.root, font=THEME.font_tiny).measure
+
+        def fit(event):
+            """Reparte a largura: o tamanho é fixo e o nome usa o restante."""
+            padding = name.winfo_reqwidth() - measure(name.cget("text"))
+            available = event.width - size.winfo_reqwidth() - padding
+            name.configure(text=ellipsize(attachment.name, available, measure))
+
+        caption.bind("<Configure>", fit)
 
     def _add_thumbnail(self, row, photo, attachment):
         thumbnail = tk.Label(
@@ -3056,15 +3105,13 @@ class CadernoApp:
         return "break"
 
     def _validate_attachment_capacity(self, candidate):
-        from .vault.codec import MAX_AGGREGATE, MAX_ATTACHMENT, MAX_ATTACHMENTS
+        from .vault.codec import MAX_AGGREGATE, MAX_ATTACHMENT
         if len(candidate.data) > MAX_ATTACHMENT:
             raise ValueError("Anexo excede o limite individual")
         entry = self._active_entry()
         replaced = set(entry["attachments"]) if entry else set()
         current = [item for item in self.session.snapshot.attachments if item.id not in replaced]
         current.extend(self.editor_attachments)
-        if len(current) >= MAX_ATTACHMENTS:
-            raise ValueError("Limite de anexos excedido")
         if sum(len(item.data) for item in current) + len(candidate.data) > MAX_AGGREGATE:
             raise ValueError("Limite total de anexos excedido")
 
@@ -3601,7 +3648,13 @@ class CadernoApp:
                 "Reduza metadados ou simplifique os textos e tente novamente."
             )
         elif error.reason == "attachment":
-            message = "Há imagens demais ou grandes demais. Remova imagens ou use arquivos menores."
+            message = "As imagens são grandes demais. Remova imagens ou use arquivos menores."
+        elif error.reason == "items":
+            message = (
+                "O caderno atingiu a quantidade máxima de itens internos. "
+                "Notas, etiquetas e imagens contam juntas nesse limite, separado dos 100 MB. "
+                "Remova etiquetas ou imagens, ou continue em outra base."
+            )
         else:
             message = "O tamanho total do caderno excede o limite permitido. Reduza seu conteúdo."
         if error.actual_bytes is not None and error.limit_bytes is not None:

@@ -10,6 +10,13 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
+## Em desenvolvimento: 1.4.7 · imagens
+
+- Branch `feature/v1.4.7-image-limit`, sem commit nem pacote até o teste do usuário.
+- Sem teto próprio de quantidade de imagens. Cofres antigos abrem sem conversão; cofres com mais de 256 imagens só abrem na 1.4.7 ou posterior.
+- O limite de 100.000 itens internos agora levanta `CapacityExceededError("items")`, e a interface explica a causa.
+- A lista de anexos mostra o tamanho de cada imagem em kB ao lado do nome e até três imagens por vez, conforme a altura da janela.
+
 ## Versão 1.4.6 · privacidade do pacote
 
 - Integrada à `main`. Pacote: `build/v1.4.6/Caderno-1.4.6-arm64.zip`; roteiro: `build/v1.4.6/Validar-no-Mac.txt`. SHA-256: `ed8756bc15f244b7fa142673b7d0da77681d32a3e66bedd154c9c8d59f33b6fd`. Fonte: `76a321aae8b5d28bcce9d64f250c403b9204a26ee8ac27c909a9d8020d9e4889`.
@@ -107,7 +114,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 
 - Aplicativo offline para macOS Apple Silicon (`arm64`, macOS 14+ como alvo), Python/Tkinter e distribuição `.app` PyInstaller. Cofre CPV1 local, Argon2id e XChaCha20-Poly1305 secretstream via PyNaCl/libsodium.
 - Uso pessoal em um Mac e publicação planejada do código no GitHub. O projeto não será um produto comercial nem tem publicação na App Store como objetivo. A assinatura necessária ao App Sandbox local será validada no pacote. Notarização, requisitos da loja e distribuição ampla ficam fora do escopo atual.
-- Limite confirmado: 100.000.000 bytes úteis de títulos/corpos UTF-8 e imagens, reserva estrutural de 10 MiB, até 256 anexos e 8 MiB por imagem. Formato e contratos na decisão de arquitetura.
+- Limite confirmado: 100.000.000 bytes úteis de títulos/corpos UTF-8 e imagens, reserva estrutural de 10 MiB e 8 MiB por imagem. A quantidade de imagens não tem teto próprio desde a 1.4.7 (antes, 256). Formato e contratos na decisão de arquitetura.
 - Escopo do MVP: criar/abrir/fechar cofres, notas, coleções, hashtags, favoritos, busca/filtros/ordenação/calendário, modo de foco, Markdown com fórmulas literais, imagens, colagem de imagens e backup/restauração. MathText, sincronização e backup automático ficam adiados.
 - Responder em português. Qualquer commit, merge, rebase ou push exige autorização explícita. Preservar alterações locais e dados particulares. Usar exclusivamente fixtures sintéticas. Manter `src/caderno/vault/` independente da UI e atualizar `testar_ui.command` em mudanças de interface.
 - **Dados pessoais ainda dependem do aceite global**, incluindo proteção dos arquivos do sistema, robustez, auditoria de dependências/gravações nativas, revisão independente, aceite físico e instalação limpa. Fechamento libera referências ao cofre, sem garantia de zeroização física.

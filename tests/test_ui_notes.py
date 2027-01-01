@@ -1526,3 +1526,35 @@ def test_saving_updates_the_open_editor_in_place_and_keeps_letter_mode(tmp_path)
     app._render_collection_list.assert_called_once_with()
     assert not app._has_pending_changes()
     session.close()
+
+
+@pytest.mark.parametrize("size, label", [
+    (0, "1 kB"), (420, "1 kB"), (184_320, "184 kB"), (2_450_000, "2.450 kB"),
+])
+def test_image_size_is_shown_in_kilobytes(size, label):
+    assert ui.format_image_size(size) == label
+
+
+@pytest.mark.parametrize("window, rows", [(1, 1), (620, 1), (709, 1), (710, 2), (799, 2), (800, 3), (2000, 3)])
+def test_image_list_grows_with_the_window_up_to_three_rows(window, rows):
+    assert ui.attachment_list_height(window) == rows * ui.THEME.layout.attachment_row_height
+
+
+@pytest.mark.parametrize("canvas", [None, Mock(winfo_exists=Mock(return_value=0))])
+def test_window_resize_without_editor_does_not_touch_closed_image_list(canvas):
+    app = object.__new__(ui.CadernoApp)
+    app.root, app.attachment_canvas = object(), canvas
+    app._on_window_resize(SimpleNamespace(widget=app.root))
+    if canvas is not None:
+        canvas.configure.assert_not_called()
+
+
+def test_item_limit_alert_explains_the_cause(monkeypatch):
+    alert = Mock()
+    monkeypatch.setattr(ui, "show_alert", alert)
+    app = object.__new__(ui.CadernoApp)
+    app.root = object()
+    app._show_capacity_alert(CapacityExceededError("items"))
+    message = alert.call_args.args[2]
+    assert "Notas, etiquetas e imagens contam juntas" in message
+    assert "O conteúdo do editor foi mantido" in message

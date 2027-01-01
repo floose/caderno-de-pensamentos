@@ -87,7 +87,7 @@ class CapacityExceededError(VaultError, ValueError):
 
     ``reason`` identifica o orçamento excedido. ``actual_bytes`` e
     ``limit_bytes`` medem somente esse orçamento; ambos são None para
-    quantidade de anexos. A mensagem não contém conteúdo ou credenciais.
+    ``items``, a quantidade de valores do documento. A mensagem não contém conteúdo ou credenciais.
     """
 
     def __init__(self, reason: str, *, actual_bytes: int | None = None, limit_bytes: int | None = None):
@@ -95,6 +95,7 @@ class CapacityExceededError(VaultError, ValueError):
             "content": "Os textos e imagens do cofre excedem o limite permitido.",
             "structure": "A estrutura do cofre excede o limite permitido.",
             "manifest": "O manifesto do cofre excede o limite permitido.",
+            "items": "O cofre excede a quantidade de itens internos permitida.",
             "attachment": "Os anexos excedem os limites permitidos.",
             "plaintext": "O conteúdo serializado do cofre excede o limite permitido.",
             "file": "O arquivo cifrado do cofre excede o limite permitido.",

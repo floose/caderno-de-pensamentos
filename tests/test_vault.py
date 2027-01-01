@@ -12,7 +12,9 @@ from caderno.vault.codec import (
     HEADER, _is_final_frame, _manifest, _parse_plaintext, _read_cipher_frame,
     _read_header, _records, _require_eof,
 )
-from caderno.vault.model import AuthenticationError, InvalidVaultError, VaultAttachment, VaultSnapshot
+from caderno.vault.model import (
+    AuthenticationError, CapacityExceededError, InvalidVaultError, VaultAttachment, VaultSnapshot,
+)
 
 ROOT = Path(__file__).parent
 
@@ -128,8 +130,9 @@ def test_snapshot_copies_mutable_bytes_like_data():
 def test_schema_complexity_rejects_wide_list_before_queue_expansion():
     from caderno.vault.schema import _check_complexity
 
-    with pytest.raises(InvalidVaultError):
+    with pytest.raises(CapacityExceededError) as error:
         _check_complexity({"wide": [None] * 100_001})
+    assert error.value.reason == "items"
 
 
 def test_fixture_roundtrips_manifest_and_binary_attachment():

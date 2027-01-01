@@ -26,7 +26,6 @@ MAX_CONTENT_BYTES = 100_000_000
 MAX_STRUCTURE_BYTES = 10 * 1024 * 1024
 MAX_PLAINTEXT = MAX_CONTENT_BYTES + MAX_STRUCTURE_BYTES
 MAX_MANIFEST = MAX_PLAINTEXT
-MAX_ATTACHMENTS = 256
 MAX_ATTACHMENT = 8 * 1024 * 1024
 MAX_AGGREGATE = MAX_CONTENT_BYTES
 HEADER = struct.Struct(">8sHBBBIQ16s24s")
@@ -151,8 +150,6 @@ def _validate_encoded_capacity(encoded: _EncodedSnapshot, content_size: int):
 
 
 def _check_attachment_capacity(attachments):
-    if len(attachments) > MAX_ATTACHMENTS:
-        raise CapacityExceededError("attachment")
     total = sum(len(item.data) for item in attachments)
     if total > MAX_AGGREGATE:
         raise CapacityExceededError("attachment", actual_bytes=total, limit_bytes=MAX_AGGREGATE)
@@ -333,12 +330,12 @@ def _parse_plaintext(plaintext: bytes | bytearray) -> VaultSnapshot:
         raise InvalidVaultError("Versão de schema inválida")
     pos = 5 + manifest_size
     descriptors = manifest.get("attachments")
-    if not isinstance(descriptors, list) or len(descriptors) > MAX_ATTACHMENTS:
+    if not isinstance(descriptors, list):
         raise InvalidVaultError("Manifesto CPV1 inválido")
     _validate_outer_descriptors(descriptors)
     attachments = _parse_attachments(raw, pos, descriptors)
-    validate_document_v1(manifest["document"], attachments)
     try:
+        validate_document_v1(manifest["document"], attachments)
         content_size = _content_size(manifest["document"], attachments)
         _check_structure_capacity(len(raw), content_size)
     except CapacityExceededError as exc:
