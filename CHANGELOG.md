@@ -27,7 +27,8 @@ Medições únicas na mesma máquina arm64, com cofres sintéticos e a janela re
 - **Menos cópias:** o cofre aberto guarda o documento já lido, em estrutura somente leitura, em vez de um segundo texto JSON relido a cada ação. Com 90 MB de texto, o pico de memória caiu de 718 para 576 MB. Em cofres pequenos a memória não muda: o pico vem dos 256 MiB exigidos pelo Argon2id.
 - **Proteções:** um cofre de referência gravado pela 1.4.3 acusa mudanças acidentais de formato, e o empacotamento recusa a wheel lenta e registra a libsodium usada.
 - **Janela de novidades:** o texto vem deste arquivo, filtrado por `release_notes.py`, e vai dentro do `.app`. A build para se a versão atual não tiver novidades.
-- Pacote 1.4.4 ainda não montado.
+- Suíte completa: 390 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também abre a janela de novidades. Argon2id no pacote (3 amostras): mediana de 0,321 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Aceite manual da cópia instalada pendente.
+- ZIP local: `build/v1.4.4/Caderno-1.4.4-arm64.zip`. SHA-256: `eb81d4256b419d6b3294fabfceefee921069fc6cabec817ed9fa7c149fb49680`. Fonte: `954efb0ac3d10009ac16e3bb2cd0da3e5ddab813a5cfb2be7a4996a9d807a889`, commit `e3001aa`.
 
 ## 1.4.3 — escrita contínua e refinamento visual
 

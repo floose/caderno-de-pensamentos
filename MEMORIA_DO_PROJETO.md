@@ -12,8 +12,8 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 
 ## Versão 1.4.4 · desempenho e novidades no app
 
-- Integrada à `main` a partir de `feature/v1.4.4-performance`. Pacote ainda não montado; faltam as provas empacotadas, inclusive App Sandbox e a janela de novidades dentro do `.app`. Explicação e medições no [README](README.md#desempenho-do-cofre).
-- Suíte completa: 390 testes aprovados. Ensaios `--integrado` e `--sessao` aprovados na fonte; `--sessao` falhou uma vez, sem causa confirmada, e passou nas cinco repetições.
+- Integrada à `main` a partir de `feature/v1.4.4-performance`. Pacote arm64: `build/v1.4.4/Caderno-1.4.4-arm64.zip`; roteiro de aceite: `build/v1.4.4/Validar-no-Mac.txt`. SHA-256 do ZIP: `eb81d4256b419d6b3294fabfceefee921069fc6cabec817ed9fa7c149fb49680`. Fonte do manifesto: `954efb0ac3d10009ac16e3bb2cd0da3e5ddab813a5cfb2be7a4996a9d807a889`, commit `e3001aa`. Explicação e medições no [README](README.md#desempenho-do-cofre).
+- Suíte completa: 390 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox, que também abre a janela de novidades. Argon2id no pacote (3 amostras): mediana de 0,321 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida e executável arm64. Aceite manual da cópia instalada pendente. Ensaios `--integrado` e `--sessao` aprovados na fonte; `--sessao` falhou uma vez, sem causa confirmada, e passou nas cinco repetições.
 - O `.venv` precisa do PyNaCl recompilado: `scripts/build_pynacl.command --install`. `pip install -r requirements.txt` sozinho instala a wheel oficial, lenta em arm64; `build_manifest.py` a recusa ao empacotar.
 - `VaultSnapshot` guarda uma árvore somente leitura (`_freeze`), e `document` devolve uma cópia mutável nova. Os textos são compartilhados, então a leitura é barata.
 - `tests/fixtures/cofre_referencia.cpv` foi gravado pela 1.4.3 com a wheel oficial. Não regravar para fazer um teste passar: uma falha ali indica quebra de compatibilidade.
@@ -86,7 +86,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 ## Git e organização
 
 - Branch ativa `main`. Os commits locais desde a preparação da v1.4.1, incluindo a v1.4.3 e a v1.4.4, aguardam push.
-- A build atual fica em `build/v1.4.3/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
+- A build atual fica em `build/v1.4.4/`, ignorada pelo Git. Dois relatórios históricos aparecem removidos localmente e não foram incluídos nos commits desta entrega; preservar esse estado até confirmar se a remoção foi intencional.
 
 ## Produto e regras
 
@@ -111,7 +111,7 @@ A auditoria de 2026-11-04 (baseline `47fa106`) é histórica. Seu relatório foi
 
 ## Retomada
 
-1. Conferir branch e estado do Git. O ZIP 1.4.3 está em `build/v1.4.3/Caderno-1.4.3-arm64.zip`; usar `build/v1.4.3/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
+1. Conferir branch e estado do Git. O ZIP 1.4.4 está em `build/v1.4.4/Caderno-1.4.4-arm64.zip`; usar `build/v1.4.4/Validar-no-Mac.txt` para o aceite manual com dados sintéticos.
 2. Para a fonte, executar `./testar_ui.command`, `--sessao` ou `--integrado`. Suíte completa com `PYTHONPATH=src .venv/bin/python -B -m pytest -q -ra`.
-3. Resultados da v1.4.3 na seção da candidata; falta o aceite manual da cópia instalada.
-4. Montar o pacote 1.4.4, quando autorizado, e rodar as provas empacotadas. Commits locais da v1.4.1 à v1.4.4 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
+3. Resultados da v1.4.4 na seção da versão; falta o aceite manual da cópia instalada.
+4. Commits locais da v1.4.1 à v1.4.4 aguardam push. O resultado 75 do probe gráfico significa prova não executada, nunca aprovação.
