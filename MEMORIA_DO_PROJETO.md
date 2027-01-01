@@ -1,6 +1,6 @@
 # Memória do projeto — Caderno de Pensamentos
 
-Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2026-12-31.
+Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instruções da tarefa e confira Git/código. Atualizada em 2027-01-01.
 
 ## Régua de validação para próximas sessões
 
@@ -16,7 +16,19 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Suíte completa: 419 testes aprovados. Probes empacotados de CPV1, troca de senha e backup/restauração aprovados, assim como o probe gráfico do App Sandbox. Argon2id no pacote (3 amostras): mediana de 0,308 s. ZIP íntegro e idêntico ao app montado, assinatura ad hoc válida, arm64 e nenhum caminho pessoal. Aceite manual da cópia instalada pendente.
 - Sem teto próprio de quantidade de imagens. Cofres antigos abrem sem conversão; cofres com mais de 256 imagens só abrem na 1.4.7 ou posterior.
 - O limite de 100.000 itens internos agora levanta `CapacityExceededError("items")`, e a interface explica a causa.
-- A lista de anexos mostra o tamanho de cada imagem em kB ao lado do nome e até três imagens por vez, conforme a altura da janela.
+- A lista de anexos mostra o tamanho de cada imagem em kB ao lado do nome e até três imagens por vez: uma na janela mínima, duas a partir de 710 de altura e três a partir de 800 (`attachment_list_height`).
+- `_fit_attachment_list` é chamado pelo redimensionamento da janela principal e precisa tolerar a lista já destruída. Os testes automatizados não pegaram essa falha; o ensaio na janela real pegou.
+- Medições com dados sintéticos: 1.000 imagens (95 MB) abrem em 0,55 s e salvam em 0,24 s; 20 miniaturas de prints grandes levam 0,35 s.
+
+## Decisões e pendências conhecidas
+
+- Decidido: manter 100 MB por base. Limites e estimativas ficam no [README](README.md#limites-e-capacidade-de-cada-base). O uso previsto de imagens é de prints, com até 10 a 20 por nota.
+- Decidido: antes de cada commit, conferir se as linhas novas expõem dados sensíveis. Os hashes do pacote ficam no CHANGELOG e nesta memória, não no README.
+- Pendente: fotos de 4032 × 3024 passam do limite de 12 milhões de pixels e são recusadas; reduzir ao anexar é uma opção.
+- Pendente: o aplicativo não mostra quanto da base está em uso.
+- Pendente: no cofre, criar base ou backup em exFAT falha, e alguns erros de abertura aparecem como senha incorreta (detalhes na seção da 1.4.3).
+- Pendente: a busca percorre todas as notas a cada tecla.
+- Pendente: aceite manual da cópia instalada.
 
 ## Versão 1.4.6 · privacidade do pacote
 
@@ -114,7 +126,7 @@ Os resultados locais ficam em `build/v1.0/validacao/`.
 ## Produto e regras
 
 - Aplicativo offline para macOS Apple Silicon (`arm64`, macOS 14+ como alvo), Python/Tkinter e distribuição `.app` PyInstaller. Cofre CPV1 local, Argon2id e XChaCha20-Poly1305 secretstream via PyNaCl/libsodium.
-- Uso pessoal em um Mac e publicação planejada do código no GitHub. O projeto não será um produto comercial nem tem publicação na App Store como objetivo. A assinatura necessária ao App Sandbox local será validada no pacote. Notarização, requisitos da loja e distribuição ampla ficam fora do escopo atual.
+- Uso pessoal em um Mac, com o código publicado no GitHub. O projeto não será um produto comercial nem tem publicação na App Store como objetivo. A assinatura necessária ao App Sandbox local será validada no pacote. Notarização, requisitos da loja e distribuição ampla ficam fora do escopo atual.
 - Limite confirmado: 100.000.000 bytes úteis de títulos/corpos UTF-8 e imagens, reserva estrutural de 10 MiB e 8 MiB por imagem. A quantidade de imagens não tem teto próprio desde a 1.4.7 (antes, 256). Formato e contratos na decisão de arquitetura.
 - Escopo do MVP: criar/abrir/fechar cofres, notas, coleções, hashtags, favoritos, busca/filtros/ordenação/calendário, modo de foco, Markdown com fórmulas literais, imagens, colagem de imagens e backup/restauração. MathText, sincronização e backup automático ficam adiados.
 - Responder em português. Qualquer commit, merge, rebase ou push exige autorização explícita. Preservar alterações locais e dados particulares. Usar exclusivamente fixtures sintéticas. Manter `src/caderno/vault/` independente da UI e atualizar `testar_ui.command` em mudanças de interface.

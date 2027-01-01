@@ -1,6 +1,18 @@
 # Caderno de Pensamentos 1.4.7
 
-Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)). A versão 1.4.7 elimina o limite de 256 imagens por base e mostra o tamanho de cada imagem. A versão 1.4.6 retira do pacote os caminhos do computador em que foi montado. A versão 1.4.5 permite alterar a senha de uma base aberta. A versão 1.4.4 abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)). Clique na versão, no canto superior direito, para ver as novidades de cada uma. A versão 1.4.3 preserva a tela ao salvar, adiciona um atalho para o Modo Carta, simplifica a entrada e refina o visual do editor. A versão 1.4.1 acrescenta o Modo Carta no editor expandido, ações de coleção pelo clique direito e ajustes de interface. A versão 1.4 inclui visualização, colagem e renomeio de imagens anexadas, confirmação antes de removê-las e exportação de notas para Markdown.
+Aplicativo offline para Mac com Apple Silicon (arm64). O alvo é macOS 14 ou posterior. Cada base reúne notas e imagens em um arquivo local `.cpv` de até 100 MB. Só em texto, isso equivale a cerca de 40 anos escrevendo 1.000 palavras por dia ([limites e estimativas](#limites-e-capacidade-de-cada-base)).
+
+Clique na versão, no canto superior direito do aplicativo, para ver as novidades. Resumo das versões recentes:
+
+- **1.4.7:** sem limite de quantidade de imagens; mostra o tamanho de cada uma e até três por vez.
+- **1.4.6:** o pacote não leva mais os caminhos do computador em que foi montado.
+- **1.4.5:** alteração da senha de uma base aberta.
+- **1.4.4:** abre bases de cinco a seis vezes mais rápido, sem mudar o formato nem a proteção da senha ([detalhes](#desempenho-do-cofre)).
+- **1.4.3:** preserva a tela ao salvar, adiciona um atalho para o Modo Carta e refina o visual.
+- **1.4.1:** Modo Carta e ações de coleção pelo clique direito.
+- **1.4:** visualização, colagem e renomeio de imagens, e exportação de notas para Markdown.
+
+O [CHANGELOG](CHANGELOG.md) traz a lista completa.
 
 ## Instalar no Mac
 
@@ -54,7 +66,7 @@ Clique numa coleção da barra lateral para filtrar a lista de notas; clique nov
 
 Use **Expandir escrita** para ocultar a navegação e os metadados. Nesse modo, **Modo Carta** centraliza uma folha de largura fixa com área de escrita próxima à largura de texto do Word em zoom de 100%. A folha mantém a largura ao redimensionar ou usar tela cheia; a área visível acompanha a altura da janela. **Largura ampla** restaura o campo fluido. O atalho **⌃⌘L** alterna os dois e, fora da escrita expandida, abre direto em Carta. Salvar mantém o modo, o cursor e a rolagem.
 
-Copie uma imagem no macOS e use **Colar imagem** ou **⌘V** no corpo da nota. A colagem de texto continua normal; uma imagem copiada aparece como anexo em rascunho até salvar a nota.
+Copie uma imagem no macOS e use **Colar imagem** ou **⌘V** no corpo da nota. A colagem de texto continua normal; uma imagem copiada aparece como anexo em rascunho até salvar a nota. Ao lado do nome de cada imagem aparece o espaço que ela ocupa, em kB. A lista mostra de uma a três imagens por vez, conforme a altura da janela; role para ver as demais.
 
 **Exportar nota** cria um arquivo Markdown na pasta da base, com o conteúdo atual do editor. O aplicativo pede confirmação e nunca substitui um arquivo existente. O `.md` fica fora da proteção do cofre; guarde-o em uma localização apropriada.
 
