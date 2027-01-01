@@ -139,5 +139,5 @@ private struct NoteRow: View {
         .accessibilityElement(children: .combine).accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var secondary: Color { isSelected ? .white.opacity(0.8) : Palette.muted }
+    private var secondary: Color { isSelected ? .white.opacity(0.88) : Palette.muted }
 }

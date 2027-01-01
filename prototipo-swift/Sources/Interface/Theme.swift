@@ -2,26 +2,28 @@ import AppKit
 import Nucleo
 import SwiftUI
 
-/// Cores do desenho aprovado, com variantes clara e escura que seguem o sistema.
+/// Identidade azul da versão em Swift, com variantes clara e escura que seguem o sistema.
+///
+/// O azul do ícone (#007AFF) não tem contraste para texto pequeno; aqui se usa um tom mais profundo.
 enum Palette {
-    static let window = dynamic(0xFFFFFF, 0x1E201F)
-    static let sidebar = dynamic(0xEBEBE6, 0x2A2D2B)
-    static let list = dynamic(0xFAFAF8, 0x232524)
-    static let ink = dynamic(0x1D1F1E, 0xECEEEA)
-    static let muted = dynamic(0x686C64, 0x9BA099)
-    static let line = dynamic(0xDCDCD6, 0x3A3D3A)
-    static let selection = dynamic(0x355C47, 0x4D8466)
-    static let accent = dynamic(0x355C47, 0x8FC4A5)
-    static let card = dynamic(0xF5F5F1, 0x2A2D2B)
-    static let desk = dynamic(0xE9E7E0, 0x151716)
-    static let page = dynamic(0xFFFEFA, 0x1E201F)
+    static let window = dynamic(0xFFFFFF, 0x1B1D21)
+    static let sidebar = dynamic(0xEBF0F7, 0x252931)
+    static let list = dynamic(0xF8FAFD, 0x202329)
+    static let ink = dynamic(0x1A1D23, 0xECEFF4)
+    static let muted = dynamic(0x576170, 0x9BA5B4)
+    static let line = dynamic(0xD8DFE9, 0x383E48)
+    static let selection = dynamic(0x0060D0, 0x0A62CC)
+    static let accent = dynamic(0x0062D6, 0x6CB5FF)
+    static let card = dynamic(0xF2F6FB, 0x272B33)
+    static let desk = dynamic(0xE2E9F3, 0x131519)
+    static let page = dynamic(0xFFFFFF, 0x1B1D21)
     static let count = dynamic(0xB3261E, 0xFF8A80)
     static let control = Color.primary.opacity(0.07)
 
-    static let inkText = nsColor(0x1D1F1E, 0xECEEEA)
-    static let mutedText = nsColor(0x686C64, 0x9BA099)
-    static let accentText = nsColor(0x355C47, 0x8FC4A5)
-    static let codeText = nsColor(0xE9ECE7, 0x2F3330)
+    static let inkText = nsColor(0x1A1D23, 0xECEFF4)
+    static let mutedText = nsColor(0x576170, 0x9BA5B4)
+    static let accentText = nsColor(0x0062D6, 0x6CB5FF)
+    static let codeText = nsColor(0xE8EEF6, 0x2D323B)
 
     private static func dynamic(_ light: Int, _ dark: Int) -> Color { Color(nsColor: nsColor(light, dark)) }
 
@@ -60,7 +62,7 @@ enum Typeface {
     static let heading = Font.system(size: 21, weight: .semibold, design: .serif)
 }
 
-/// Botão do desenho: principal em verde ou secundário discreto.
+/// Botão do desenho: principal em azul ou secundário discreto.
 struct CadernoButtonStyle: ButtonStyle {
     var prominent = false
     @Environment(\.isEnabled) private var isEnabled
