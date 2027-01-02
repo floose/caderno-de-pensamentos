@@ -49,7 +49,7 @@ private struct ImageCard: View {
             Button { workspace.showImage(image.id) } label: {
                 ZStack {
                     Palette.card
-                    if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill() }
+                    if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFit() }
                 }.frame(width: Metrics.cardSize.width, height: Metrics.thumbnailHeight).clipped().contentShape(.rect)
             }.buttonStyle(.plain).help("Clique para ampliar").accessibilityLabel("Ampliar \(image.name)")
             HStack(spacing: 6) {

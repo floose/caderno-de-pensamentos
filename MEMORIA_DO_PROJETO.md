@@ -19,6 +19,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Medição local com 5.000 notas e quase 100 MB: abrir caiu de 1,35 s para cerca de 0,6 s, e salvar, de 1,1 s para cerca de 0,25 s, com a leitura rápida de datas. Cerca de 0,31 s da abertura é a derivação da senha, proposital. Pacote de 2,5 MB, contra 49 MB em Python.
 - Ensaio na janela real (`Ensaio --janela`) aprovado a partir da fonte: última base, senha, cliques na lista e nos filtros, e aviso de rascunho ao encerrar.
 - A `2.0.0-beta.2` acrescenta o indicador de uso da base; falta o aceite manual dele.
+- A `2.0.0-beta.3` corrige a ampliação, que cortava a imagem, as miniaturas e a colagem de TIFF grande. Aceite manual do usuário em 2027-01-02, no app montado.
 - Critérios para a `2.0.0`: duas a três semanas de uso real sem perda, backup restaurado, atualização do app instalado, ensaio de disco cheio e de interrupção na gravação, e nenhum defeito grave aberto.
 - Aceite manual da `2.0.0-beta.1` pelo usuário em 2027-01-02, no app montado. A versão é definida em `prototipo-swift/Sources/Nucleo/LocalFiles.swift`, e as novidades, em `prototipo-swift/CHANGELOG.md`; a montagem recusa versão sem novidades.
 

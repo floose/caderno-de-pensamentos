@@ -15,18 +15,14 @@ import UniformTypeIdentifiers
     func present<Answer, Content: View>(_ title: String, isInformation: Bool = false, dismissed: Answer,
                                         @ViewBuilder _ content: (_ answer: @escaping (Answer) -> Void) -> Content) async -> Answer {
         guard let window = topWindow else { return dismissed }
-        let panel = SheetPanel(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
-        panel.title = title
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        let panel = SheetPanel(title: title)
         var result = dismissed
         let answer: (Answer) -> Void = { [weak window, weak panel] value in
             guard let window, let panel, panel.sheetParent != nil else { return }
             result = value
             window.endSheet(panel)
         }
-        panel.contentViewController = NSHostingController(rootView: content(answer).ignoresSafeArea().foregroundStyle(Palette.ink)
-            .background(Palette.window).tint(Palette.accent))
+        panel.show(content(answer))
         if isInformation { closeInformation = { answer(dismissed) } }
         await window.beginSheet(panel)
         closeInformation = nil
@@ -126,6 +122,18 @@ import UniformTypeIdentifiers
 }
 
 /// Painel sem barra de título que ainda recebe o teclado.
-private final class SheetPanel: NSPanel {
+final class SheetPanel: NSPanel {
+    convenience init(title: String) {
+        self.init(contentRect: .zero, styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)
+        self.title = title
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+    }
+
+    func show(_ content: some View) {
+        contentViewController = NSHostingController(rootView: content.ignoresSafeArea().foregroundStyle(Palette.ink)
+            .background(Palette.window).tint(Palette.accent))
+    }
+
     override var canBecomeKey: Bool { true }
 }

@@ -2,6 +2,18 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.3 — imagens inteiras
+
+- **Ampliação corrigida.** Ao clicar numa imagem, ela aparece inteira, ajustada à janela. Antes, só uma faixa era mostrada.
+- **Miniaturas sem cortes.** O cartão mostra a imagem completa.
+- **Colar recortes maiores.** Capturas que outros aplicativos copiam sem compressão não são mais recusadas só por isso.
+- As imagens que já estavam nas suas notas não foram afetadas; o corte acontecia só na tela.
+
+### Detalhes técnicos
+
+- A folha da imagem tem tamanho fixo; com um mínimo flexível, ela encolhia. O ensaio de interação mede a folha em cinco proporções.
+- TIFF copiado aceita até 64 MiB; o limite de 8 MiB vale para o PNG gerado. O formato CPV1 não mudou.
+
 ## 2.0.0-beta.2 — quanto cabe na sua base
 
 - **Uso da base.** O canto inferior esquerdo mostra o espaço ocupado, como "12 de 100 MB". Pare o ponteiro ali para ver o valor exato.

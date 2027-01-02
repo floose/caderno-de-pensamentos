@@ -46,7 +46,8 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
  4. Ctrl+Cmd+L abre a Carta. Digite e use Cmd+S. Esperado: nada muda na tela e o cursor fica no lugar.
  5. Esc volta. Altere o texto e clique em outra nota. Esperado: salvar, descartar ou cancelar.
  6. Arraste amostra.png para a área de imagens e cole um print com Cmd+V no texto.
-    Esperado: miniatura, nome e tamanho em kB; clique amplia; "..." renomeia e remove.
+    Esperado: miniatura, nome e tamanho em kB; "..." renomeia e remove. Clique amplia e mostra
+    a imagem inteira, sem cortes; repita com um recorte largo e com um alto.
  7. Filtros: coleção, etiqueta, favoritas e calendário combinam; "Limpar" retira todos. Cmd+K e Cmd+F.
  8. Menu "...": exporte um backup, altere a senha e restaure o backup com a senha antiga.
  9. Encerre com Cmd+Q e um rascunho alterado. Esperado: a pergunta aparece antes de fechar.

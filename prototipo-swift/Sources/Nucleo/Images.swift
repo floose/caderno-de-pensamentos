@@ -9,6 +9,8 @@ public enum ImageError: Error { case invalid }
 /// Leitura limitada, validação e exibição das imagens anexadas.
 public enum Images {
     static let maximumBytes = VaultLimits.attachment
+    /// Um TIFF copiado não tem compressão; o limite do cofre vale para o PNG gerado a partir dele.
+    private static let maximumClipboardBytes = 64 * 1024 * 1024
     private static let maximumSide = 8_000
     private static let maximumPixels = 12_000_000
     public static let suffixes: [String: [String]] = [
@@ -29,7 +31,7 @@ public enum Images {
 
     /// Valida PNG ou TIFF copiado e o guarda como PNG, sem metadados.
     public static func fromClipboard(_ data: Data) throws -> Attachment {
-        let (source, type) = try open(data)
+        let (source, type) = try open(data, limit: maximumClipboardBytes)
         guard type == .tiff || mediaTypes[type] != nil else { throw ImageError.invalid }
         let image = try decode(source, maximumSide: maximumSide)
         let output = NSMutableData()
@@ -76,8 +78,8 @@ public enum Images {
     }
 
     /// Identifica o formato e confere as dimensões antes de decodificar qualquer pixel.
-    private static func open(_ data: Data) throws -> (CGImageSource, UTType) {
-        guard !data.isEmpty, data.count <= maximumBytes, let source = CGImageSourceCreateWithData(data as CFData, nil),
+    private static func open(_ data: Data, limit: Int = maximumBytes) throws -> (CGImageSource, UTType) {
+        guard !data.isEmpty, data.count <= limit, let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = (CGImageSourceGetType(source) as String?).flatMap({ UTType($0) }),
               CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

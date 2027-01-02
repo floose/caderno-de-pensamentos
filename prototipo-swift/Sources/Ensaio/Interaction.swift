@@ -81,6 +81,7 @@ import Cofre
         await exerciseWriting()
         await exerciseNavigation()
         await exerciseDrafts()
+        try await exerciseImages()
         let saved = try VaultSession.open(url, password: Synthetic.password).snapshot
         check("o arquivo contém o que foi salvo", saved == Snapshot(document: book.document!, attachments: book.attachments))
     }
@@ -144,6 +145,20 @@ import Cofre
         check("a visualização mantém o campo de texto vivo", text.window === application.window)
         await press("j")
         check("⌘J volta da visualização ao texto", !book.editor.isPreviewing && application.workspace.bodyEditor.isFocused)
+    }
+
+    /// Mede a folha real da imagem ampliada, sem exibi-la, em proporções comuns de recortes.
+    private func exerciseImages() async throws {
+        for (width, height) in [(1822, 1000), (900, 420), (500, 1900), (2400, 120), (80, 50)] {
+            let image = Synthetic.picture(width: width, height: height)
+            let dialog = ImageDialog(image: image, name: "recorte.png", limit: CGSize(width: 1200, height: 700)) {}
+            let panel = SheetPanel(title: "recorte.png")
+            panel.show(dialog)
+            await settle()
+            let sheet = panel.frame.size, needed = dialog.sheetSize
+            check("a ampliação de \(width)×\(height) cabe inteira na folha",
+                  sheet.width >= needed.width && sheet.height >= needed.height && needed.height <= 700)
+        }
     }
 
     private func exerciseDrafts() async {

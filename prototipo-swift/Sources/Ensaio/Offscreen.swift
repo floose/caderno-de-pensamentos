@@ -57,6 +57,11 @@ import SwiftUI
         try await draw("13_colecoes", CollectionSwitcher(options: [CollectionOption(id: nil, label: "Todas as coleções")]
             + book.collectionOptions.map { CollectionOption(id: $0.id, label: $0.label) }, current: nil) { _ in })
         try await draw("14_novidades", ReleaseNotesDialog {})
+        for (width, height) in [(1822, 1000), (500, 1900), (2400, 120)] {
+            let panel = SheetPanel(title: "recorte.png")
+            panel.show(ImageDialog(image: Synthetic.picture(width: width, height: height), name: "recorte.png", limit: CGSize(width: 1200, height: 700)) {})
+            try await save("15_ampliacao_\(width)x\(height)", panel, dark: false)
+        }
     }
 
     /// Desenha a janela principal no tamanho e na aparência pedidos.

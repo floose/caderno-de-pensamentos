@@ -1,5 +1,6 @@
 import Cofre
 import Foundation
+import ImageIO
 @testable import Nucleo
 import Testing
 
@@ -101,6 +102,20 @@ import Testing
         #expect(throws: (any Error).self) { try Images.load(URL(filePath: #filePath)) }
         #expect(throws: (any Error).self) { try Images.fromClipboard(image.data.prefix(image.data.count / 2)) }
         #expect(try Images.fromClipboard(image.data).name == "imagem-colada.png")
+    }
+
+    /// Aplicativos de captura costumam copiar TIFF sem compressão, maior que o limite do cofre.
+    @Test func acceptsLargeUncompressedScreenshots() throws {
+        let context = try #require(CGContext(data: nil, width: 2400, height: 1500, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.fill(CGRect(x: 0, y: 0, width: 1200, height: 750))
+        let tiff = NSMutableData()
+        let writer = try #require(CGImageDestinationCreateWithData(tiff, "public.tiff" as CFString, 1, nil))
+        CGImageDestinationAddImage(writer, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(writer) && tiff.length > Images.maximumBytes)
+        let pasted = try Images.fromClipboard(tiff as Data)
+        let image = try Images.preview(pasted.data, maximumSide: 8_000)
+        #expect(pasted.mediaType == "image/png" && image.width == 2400 && image.height == 1500)
     }
 
     @Test func renamesKeepingFormat() throws {

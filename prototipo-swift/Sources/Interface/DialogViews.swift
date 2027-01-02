@@ -193,22 +193,34 @@ struct ImageDialog: View {
     let limit: CGSize
     let close: () -> Void
 
+    private static let barHeight: CGFloat = 50
+    private static let minimumArea = CGSize(width: 320, height: 160)
+
+    /// Tamanho da imagem inteira, reduzida se necessário.
     private var size: CGSize {
         let width = CGFloat(image.width), height = CGFloat(image.height)
-        let scale = min(1, limit.width / width, (limit.height - 50) / height)
+        let scale = min(1, limit.width / width, (limit.height - Self.barHeight) / height)
         return CGSize(width: width * scale, height: height * scale)
     }
+
+    /// Área da imagem: fixa, pois com um mínimo a folha encolhe e corta a imagem.
+    private var area: CGSize {
+        CGSize(width: max(size.width, Self.minimumArea.width), height: max(size.height, Self.minimumArea.height))
+    }
+
+    /// Tamanho da folha que mostra a imagem inteira e a barra.
+    var sheetSize: CGSize { CGSize(width: area.width, height: area.height + Self.barHeight) }
 
     var body: some View {
         VStack(spacing: 0) {
             Image(decorative: image, scale: 1).resizable().interpolation(.high).frame(width: size.width, height: size.height)
                 .accessibilityLabel(name)
-                .frame(minWidth: 320, minHeight: 160)
+                .frame(width: area.width, height: area.height)
             HStack {
                 Text(name).lineLimit(1).truncationMode(.middle).foregroundStyle(Palette.muted)
                 Spacer()
                 Button("Fechar", action: close).buttonStyle(CadernoButtonStyle()).keyboardShortcut(.defaultAction)
-            }.font(.system(size: 12)).padding(.horizontal, 14).frame(width: max(size.width, 320), height: 50)
+            }.font(.system(size: 12)).padding(.horizontal, 14).frame(width: area.width, height: Self.barHeight)
         }.onExitCommand(perform: close)
     }
 }

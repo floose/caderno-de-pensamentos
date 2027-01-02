@@ -53,6 +53,20 @@ enum Synthetic {
         return Snapshot(document: document, attachments: attachments)
     }
 
+    /// Recorte com borda e diagonal, que denunciam qualquer corte.
+    static func picture(width: Int, height: Int) -> CGImage {
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let area = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(.white)
+        context.fill(area)
+        context.setStrokeColor(NSColor.systemRed.cgColor)
+        context.setLineWidth(8)
+        context.stroke(area.insetBy(dx: 4, dy: 4))
+        context.strokeLineSegments(between: [.zero, CGPoint(x: width, y: height)])
+        return context.makeImage()!
+    }
+
     static func drawing() -> Data {
         let image = NSImage(size: NSSize(width: 640, height: 360), flipped: true) { rect in
             NSColor(srgbRed: 0.95, green: 0.94, blue: 0.91, alpha: 1).setFill(); rect.fill()
