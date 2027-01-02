@@ -4,8 +4,11 @@ import Foundation
 /// Identidade do aplicativo. A versão em Swift usa outra para conviver com o app em Python.
 public enum AppIdentity {
     public static let bundleID = "org.caderno.pensamentos.swift"
+    public static let name = "Caderno de Pensamentos"
+    public static let author = "floose"
+    public static let repository = URL(string: "https://github.com/floose/caderno-de-pensamentos")!
     /// Fonte única da versão; `montar_app.command` a lê desta linha.
-    public static let version = "2.0.0-beta.7"
+    public static let version = "2.0.0-beta.8"
     public static let versionLabel = "Versão \(version)"
     /// Rótulo curto para a barra da nota, que precisa caber na janela mínima.
     public static let shortVersionLabel = "2.0 beta"
@@ -141,13 +144,25 @@ public enum ReleaseNotes {
         return sections.map { "## \($0)" }.joined(separator: "\n\n") + "\n"
     }
 
-    /// Lê as novidades do pacote ou, rodando da fonte, do arquivo em `CADERNO_CHANGELOG`.
+    public static func load() -> String {
+        PackagedText.load("novidades", source: "CADERNO_CHANGELOG").flatMap { publicNotes($0, version: AppIdentity.version) } ?? unavailable
+    }
+}
+
+/// Recursos do aplicativo, mostrados ao lado das novidades.
+public enum Features {
+    public static func load() -> String {
+        PackagedText.load("recursos", source: "CADERNO_RECURSOS") ?? "A lista de recursos não está disponível nesta cópia do aplicativo."
+    }
+}
+
+private enum PackagedText {
+    /// Lê um texto do pacote ou, rodando da fonte, do arquivo indicado na variável `source`.
     ///
     /// O caminho vem do ambiente para que o executável não guarde pastas da máquina.
-    public static func load() -> String {
-        let source = ProcessInfo.processInfo.environment["CADERNO_CHANGELOG"].map { URL(filePath: $0) }
-        let file = Bundle.main.url(forResource: "novidades", withExtension: "md") ?? source
-        let text = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-        return text.flatMap { publicNotes($0, version: AppIdentity.version) } ?? unavailable
+    static func load(_ name: String, source: String) -> String? {
+        let file = Bundle.main.url(forResource: name, withExtension: "md")
+            ?? ProcessInfo.processInfo.environment[source].map { URL(filePath: $0) }
+        return file.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
     }
 }

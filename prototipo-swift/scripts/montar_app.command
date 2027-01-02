@@ -38,6 +38,7 @@ from pathlib import Path
 from caderno.release_notes import public_notes
 Path(sys.argv[3]).write_text(public_notes(Path(sys.argv[1]).read_text("utf-8"), sys.argv[2]), "utf-8")
 ' "$PACKAGE/CHANGELOG.md" "$VERSION" "$CONTENTS/Resources/novidades.md"
+cp "$PACKAGE/RECURSOS.md" "$CONTENTS/Resources/recursos.md"
 for SIZE in 16 32 128 256 512; do
     sips -z $SIZE $SIZE "$PACKAGE/macos/icone.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}.png" >/dev/null
     sips -z $((SIZE * 2)) $((SIZE * 2)) "$PACKAGE/macos/icone.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}@2x.png" >/dev/null

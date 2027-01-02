@@ -31,6 +31,7 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - Várias bases abertas: a opção fica só no menu do ícone no Dock. A janela nova não oferece a última base, e uma base já aberta gera aviso.
 - Justificar no Modo Carta muda só a aparência. O PDF sai pelo seletor do macOS, com o título da nota como nome.
 - O histórico do Git não será reescrito: e-mails e fuso horário dos commits são conhecidos.
+- O clique na versão mostra os recursos e, em outra aba, as novidades. O autor exibido no Sobre é `floose`, por escolha do usuário; não use o nome completo.
 
 ## Armadilhas da 2.0 (Swift)
 
@@ -62,7 +63,7 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - ensaio de disco cheio e de interrupção durante a gravação;
 - nenhum defeito grave aberto.
 
-**Aceite manual ainda não relatado:** indicador de uso (`beta.2`), várias janelas (`beta.4`), Modo Carta justificado (`beta.5`), PDF (`beta.6`), colar texto (`beta.7`) e a cópia instalada da 1.4.7.
+**Aceite manual ainda não relatado:** indicador de uso (`beta.2`), várias janelas (`beta.4`), Modo Carta justificado (`beta.5`), PDF (`beta.6`) e a cópia instalada da 1.4.7.
 
 **Limitações conhecidas:**
 - Imagens acima de 12 milhões de pixels são recusadas nas duas versões.

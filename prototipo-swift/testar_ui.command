@@ -16,7 +16,7 @@ PACKAGE=$(CDPATH= cd "$(dirname "$0")" >/dev/null 2>&1 && pwd)
 ROOT=$(dirname "$PACKAGE")
 MODE=${1:-}
 cd "$PACKAGE"
-export CADERNO_ICONE="$ROOT/src/caderno/assets/icon.png" CADERNO_CHANGELOG="$PACKAGE/CHANGELOG.md"
+export CADERNO_ICONE="$ROOT/src/caderno/assets/icon.png" CADERNO_CHANGELOG="$PACKAGE/CHANGELOG.md" CADERNO_RECURSOS="$PACKAGE/RECURSOS.md"
 
 [ -f "$ROOT/build/libsodium/lib/libsodium.a" ] || fail 'Rode antes scripts/build_libsodium.command.'
 if [ "$MODE" != "--app" ]; then
@@ -64,6 +64,8 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
     pasta da base; depois, o aviso "PDF salvo". Abra o arquivo: texto, acentos e imagens inteiras.
 16. Copie um trecho de uma página e outro de um arquivo .md aberto num editor; cole com Cmd+V no texto.
     Esperado: o texto entra sem formatação, com o Markdown intacto, e Cmd+Z o retira de uma vez.
+17. Clique na versão, no alto à direita: abas Recursos e Novidades. "Sobre o Caderno", ali e no menu
+    Caderno, mostra nome, versão e autor; o link abre a página do projeto no navegador.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

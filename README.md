@@ -5,7 +5,7 @@
 > | | Caderno 1.x | Caderno 2.0 |
 > |---|---|---|
 > | Tecnologia | Python | Swift, nativo do macOS |
-> | Situação | **Estável, recomendada** (1.4.7) | Em teste (2.0.0-beta.7); faça um backup antes de usar |
+> | Situação | **Estável, recomendada** (1.4.7) | Em teste (2.0.0-beta.8); faça um backup antes de usar |
 > | Código | [`src/`](src/caderno) | [`prototipo-swift/`](prototipo-swift/README.md) |
 >
 > As duas abrem os mesmos arquivos `.cpv`. Não edite a mesma base nas duas ao mesmo tempo. Este documento trata da versão 1.x; a 2.0 tem [seu próprio README](prototipo-swift/README.md).

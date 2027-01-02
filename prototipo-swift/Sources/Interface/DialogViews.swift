@@ -173,16 +173,45 @@ struct CollectionSwitcher: View {
     }
 }
 
-struct ReleaseNotesDialog: View {
-    let close: () -> Void
+/// O que o aplicativo faz e o que mudou em cada versão. Responde verdadeiro para abrir o "Sobre".
+struct VersionDialog: View {
+    enum Tab: String, CaseIterable { case features = "Recursos", news = "Novidades" }
+    @State var tab = Tab.features
+    let answer: (_ opensAbout: Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Novidades da versão \(AppIdentity.version)").font(Typeface.heading)
-            PreviewTextView(source: ReleaseNotes.load(), onEscape: close)
-            HStack { Spacer(); Button("Fechar", action: close).buttonStyle(CadernoButtonStyle(prominent: true)).keyboardShortcut(.defaultAction) }
+            HStack {
+                Text("Caderno \(AppIdentity.version)").font(Typeface.heading)
+                Spacer()
+                Picker("Conteúdo", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            // A identidade própria faz cada aba começar do alto.
+            PreviewTextView(source: tab == .features ? Features.load() : ReleaseNotes.load(), onEscape: { answer(false) }).id(tab)
+            HStack {
+                Button("Sobre o Caderno") { answer(true) }.buttonStyle(.link).foregroundStyle(Palette.accent)
+                Spacer()
+                Button("Fechar") { answer(false) }.buttonStyle(CadernoButtonStyle(prominent: true)).keyboardShortcut(.defaultAction)
+            }
         }
-        .padding(24).frame(width: 640, height: 560).onExitCommand(perform: close)
+        .padding(24).frame(width: 640, height: 560).onExitCommand { answer(false) }
+    }
+}
+
+struct AboutDialog: View {
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            AppIconImage(size: 88).padding(.bottom, 8)
+            Text(AppIdentity.name).font(Typeface.heading)
+            Text(AppIdentity.versionLabel).foregroundStyle(Palette.muted).textSelection(.enabled)
+            Text("Autor: \(AppIdentity.author)").padding(.top, 10)
+            Link("Código no GitHub", destination: AppIdentity.repository).foregroundStyle(Palette.accent).help(AppIdentity.repository.absoluteString)
+            Button("Fechar", action: close).buttonStyle(CadernoButtonStyle(prominent: true)).keyboardShortcut(.defaultAction).padding(.top, 18)
+        }
+        .font(.system(size: 13)).padding(28).frame(width: 340).onExitCommand(perform: close)
     }
 }
 

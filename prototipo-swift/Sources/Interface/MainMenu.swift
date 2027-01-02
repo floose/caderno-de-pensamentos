@@ -66,8 +66,8 @@ import Nucleo
 
     private var application: NSMenu {
         menu("Caderno", [
-            system("Sobre o Caderno", "orderFrontStandardAboutPanel:"),
-            ActionItem("Novidades da versão…", isAvailable: { notebook.acceptsActions }) { workspace.showReleaseNotes() },
+            ActionItem("Sobre o Caderno", isAvailable: { notebook.acceptsActions }) { workspace.showAbout() },
+            ActionItem("Recursos e novidades…", isAvailable: { notebook.acceptsActions }) { workspace.showVersion() },
             .separator(),
             system("Ocultar Caderno", "hide:", "h"), system("Ocultar outros", "hideOtherApplications:", "h", [.command, .option]),
             system("Mostrar tudo", "unhideAllApplications:"), .separator(), system("Encerrar Caderno", "terminate:", "q"),

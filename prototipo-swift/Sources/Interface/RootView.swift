@@ -53,7 +53,11 @@ struct LockedView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Spacer(); VersionLink(workspace: workspace) }.padding(.horizontal, 20).frame(height: Metrics.barHeight)
+            HStack(spacing: 14) {
+                Spacer()
+                Button("Sobre") { workspace.showAbout() }.buttonStyle(.link).font(.system(size: 11)).foregroundStyle(Palette.accent)
+                VersionLink(workspace: workspace)
+            }.padding(.horizontal, 20).frame(height: Metrics.barHeight)
             Spacer()
             AppIconImage(size: 104)
             Text("Seu caderno começa com uma ideia.").font(.system(size: 27, weight: .semibold, design: .serif)).padding(.top, 14)

@@ -62,7 +62,9 @@ import SwiftUI
         try await draw("12_calendario", CalendarView(workspace: application.workspace))
         try await draw("13_colecoes", CollectionSwitcher(options: [CollectionOption(id: nil, label: "Todas as coleções")]
             + book.collectionOptions.map { CollectionOption(id: $0.id, label: $0.label) }, current: nil) { _ in })
-        try await draw("14_novidades", ReleaseNotesDialog {})
+        try await draw("14_recursos", VersionDialog { _ in })
+        try await draw("14b_novidades", VersionDialog(tab: .news) { _ in })
+        try await draw("14c_sobre", AboutDialog {})
         for (width, height) in [(1822, 1000), (500, 1900), (2400, 120)] {
             let panel = SheetPanel(title: "recorte.png")
             panel.show(ImageDialog(image: Synthetic.picture(width: width, height: height), name: "recorte.png", limit: CGSize(width: 1200, height: 700)) {})

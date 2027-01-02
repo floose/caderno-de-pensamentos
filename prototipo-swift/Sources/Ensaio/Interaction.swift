@@ -3,6 +3,7 @@ import Cofre
 @testable import Interface
 @testable import Nucleo
 import PDFKit
+import SwiftUI
 
 /// Responde aos diálogos no ensaio, que não mostra folhas.
 @MainActor private final class Answers: Dialogs {
@@ -86,6 +87,7 @@ import PDFKit
         await exerciseNavigation()
         await exerciseDrafts()
         try await exerciseImages()
+        await exerciseInformation()
         await exercisePDF(folder)
         try await exerciseWindows(folder)
         let saved = try VaultSession.open(url, password: Synthetic.password).snapshot
@@ -217,6 +219,24 @@ import PDFKit
         check("a visualização mantém o campo de texto vivo", text.window === application.window)
         await press("j")
         check("⌘J volta da visualização ao texto", !book.editor.isPreviewing && application.workspace.bodyEditor.isFocused)
+    }
+
+    /// Segue o caminho do usuário nas folhas informativas, medindo-as sem exibi-las.
+    private func exerciseInformation() async {
+        check("os textos de recursos e novidades foram encontrados", Features.load().hasPrefix("## ") && ReleaseNotes.load().hasPrefix("## \(AppIdentity.version)"))
+        let titles = menu.items.first?.submenu?.items.map(\.title) ?? []
+        check("o menu oferece o Sobre e os recursos", titles.contains("Sobre o Caderno") && titles.contains("Recursos e novidades…"))
+        check("o Sobre aponta para o projeto", AppIdentity.repository.absoluteString == "https://github.com/floose/caderno-de-pensamentos")
+        for (name, panel) in [("a janela da versão", informationPanel(VersionDialog { _ in })), ("o Sobre", informationPanel(AboutDialog {}))] {
+            await settle()
+            check("\(name) tem tamanho próprio", panel.frame.width >= 340 && panel.frame.height >= 250)
+        }
+    }
+
+    private func informationPanel(_ content: some View) -> SheetPanel {
+        let panel = SheetPanel(title: "")
+        panel.show(content)
+        return panel
     }
 
     private func exercisePDF(_ folder: URL) async {

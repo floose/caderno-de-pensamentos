@@ -12,7 +12,7 @@ import SwiftUI
     var isCalendarShown = false
 
     /// Nome da janela sem base aberta.
-    static let untitledWindow = "Caderno de Pensamentos"
+    static let untitledWindow = AppIdentity.name
 
     public init(environment: AppEnvironment, openVaults: OpenVaults, letterStyle: LetterStyle) {
         self.letterStyle = letterStyle
@@ -45,7 +45,8 @@ import SwiftUI
         }
     }
 
-    func showReleaseNotes() { run { [dialogs] _ in await dialogs.showReleaseNotes() } }
+    func showVersion() { run { [dialogs] _ in await dialogs.showVersion() } }
+    func showAbout() { run { [dialogs] _ in await dialogs.showAbout() } }
 
     /// Seletor pesquisável de coleções (⌘K), que só altera o filtro.
     func switchCollection() {

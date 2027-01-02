@@ -91,8 +91,12 @@ import UniformTypeIdentifiers
         await present("Filtrar por coleção", dismissed: nil) { CollectionSwitcher(options: options, current: current, answer: $0) }
     }
 
-    func showReleaseNotes() async {
-        await present("Novidades", isInformation: true, dismissed: ()) { answer in ReleaseNotesDialog { answer(()) } }
+    func showVersion() async {
+        if await present("Versão", isInformation: true, dismissed: false, { VersionDialog(answer: $0) }) { await showAbout() }
+    }
+
+    func showAbout() async {
+        await present("Sobre o Caderno", isInformation: true, dismissed: ()) { answer in AboutDialog { answer(()) } }
     }
 
     func showImage(_ image: CGImage, name: String) async {

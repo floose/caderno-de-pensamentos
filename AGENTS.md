@@ -24,6 +24,7 @@ Antes de alterar o projeto, leia [`MEMORIA_DO_PROJETO.md`](MEMORIA_DO_PROJETO.md
 - Comece os commits com o escopo: `fix(python): …`, `feat(swift): …`. Não misture as duas versões no mesmo commit, salvo documentação comum.
 - Marque cada versão publicada com uma tag no commit do pacote: `v1.4.8`, `v2.0.0-beta.1`, `v2.0.0`.
 - Toda versão nova abre todos os cofres antigos. Mudanças no cofre de qualquer versão exigem `prototipo-swift/scripts/verificar_compatibilidade.py`.
+- Ao criar, mudar ou retirar um recurso da versão em Swift, atualize também `prototipo-swift/RECURSOS.md`, que o app mostra no link da versão.
 - As novidades da versão em Swift ficam em `prototipo-swift/CHANGELOG.md`, com as mesmas regras de escrita do `CHANGELOG.md` da 1.x.
 - Na versão em Swift, o roteiro de testes da interface é `prototipo-swift/testar_ui.command`, e a criptografia fica só em `prototipo-swift/Sources/Cofre`.
 

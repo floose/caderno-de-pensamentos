@@ -104,14 +104,14 @@ struct ToolIcon: View {
     }
 }
 
-/// Link discreto com a versão, que abre as novidades.
+/// Link discreto com a versão, que abre os recursos e as novidades.
 struct VersionLink: View {
     let workspace: Workspace
     var label = AppIdentity.versionLabel
 
     var body: some View {
-        Button(label) { workspace.showReleaseNotes() }
+        Button(label) { workspace.showVersion() }
             .buttonStyle(.link).font(.system(size: 11)).tint(Palette.accent).foregroundStyle(Palette.accent)
-            .help("Ver as novidades desta versão")
+            .help("Ver os recursos e as novidades")
     }
 }

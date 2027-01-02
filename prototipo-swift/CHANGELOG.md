@@ -2,6 +2,16 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.8 — recursos à vista e janela Sobre
+
+- **Recursos do Caderno.** Ao clicar na versão, no canto superior direito, você vê tudo o que o Caderno faz. As novidades de cada versão ficam na aba ao lado.
+- **Sobre o Caderno.** Mostra o nome, a versão, o autor e o endereço do código no GitHub. Está no menu Caderno, na tela de entrada e na janela da versão.
+
+### Detalhes técnicos
+
+- A lista vem de `RECURSOS.md`, copiado para o pacote na montagem. Nome, autor e endereço ficam em `AppIdentity`.
+- O endereço abre no navegador só quando clicado; o aplicativo continua sem permissão de rede.
+
 ## 2.0.0-beta.7 — colar texto volta a funcionar
 
 - **Colar texto corrigido.** ⌘V no corpo da nota não colava nenhum texto. Agora cola o que foi copiado de páginas, arquivos e outros aplicativos, sem a formatação de origem e mantendo o Markdown.
