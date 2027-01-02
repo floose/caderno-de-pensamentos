@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Roda os testes automáticos do protótipo em Swift, sem abrir janelas.
+# Roda os testes automáticos da versão em Swift, sem abrir janelas.
 # Os argumentos seguem para `swift test`, por exemplo: --filter CofreTests
 
 set -eu

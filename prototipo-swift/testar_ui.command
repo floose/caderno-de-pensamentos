@@ -16,7 +16,7 @@ PACKAGE=$(CDPATH= cd "$(dirname "$0")" >/dev/null 2>&1 && pwd)
 ROOT=$(dirname "$PACKAGE")
 MODE=${1:-}
 cd "$PACKAGE"
-export CADERNO_ICONE="$ROOT/src/caderno/assets/icon.png" CADERNO_CHANGELOG="$ROOT/CHANGELOG.md"
+export CADERNO_ICONE="$ROOT/src/caderno/assets/icon.png" CADERNO_CHANGELOG="$PACKAGE/CHANGELOG.md"
 
 [ -f "$ROOT/build/libsodium/lib/libsodium.a" ] || fail 'Rode antes scripts/build_libsodium.command.'
 if [ "$MODE" != "--app" ]; then

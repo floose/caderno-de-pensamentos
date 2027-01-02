@@ -39,6 +39,11 @@ import Testing
         #expect(ReleaseNotes.publicNotes(text, version: "1.4.7") == "## 1.4.7 — hoje\n\n- Novo.\n\n## 1.4.6\n\n- Antes.\n")
         #expect(ReleaseNotes.publicNotes(text, version: "1.4.8") == nil)
     }
+
+    @Test func changelogStartsWithThisVersion() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../CHANGELOG.md").standardizedFileURL
+        #expect(ReleaseNotes.publicNotes(try String(contentsOf: file, encoding: .utf8), version: AppIdentity.version) != nil)
+    }
 }
 
 @Suite struct PreviewTests {

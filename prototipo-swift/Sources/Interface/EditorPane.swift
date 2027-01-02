@@ -61,7 +61,7 @@ private struct EditorToolbar: View {
             } label: { Image(systemName: "photo").font(.system(size: 14)) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 32, height: 30)
                 .background(Palette.control, in: .rect(cornerRadius: 8)).help("Imagens").accessibilityLabel("Imagens")
-            Button(editor.isPreviewing ? "Editar" : "Visualizar") { notebook.togglePreview() }.buttonStyle(CadernoButtonStyle())
+            Button(editor.isPreviewing ? "Editar" : "Visualizar") { notebook.togglePreview() }.buttonStyle(CadernoButtonStyle()).fixedSize()
             Spacer(minLength: 4)
             ToolButton(title: editor.favorite ? "Retirar dos favoritos" : "Favoritar", symbol: editor.favorite ? "star.fill" : "star") { editor.favorite.toggle() }
             ToolButton(title: "Expandir escrita", symbol: "arrow.up.left.and.arrow.down.right", help: "Expandir escrita (⌃⌘E)") { notebook.toggleExpanded() }
@@ -69,7 +69,7 @@ private struct EditorToolbar: View {
             ToolButton(title: "Exportar nota", symbol: "square.and.arrow.up") { workspace.run { await $0.exportNote() } }
             ToolButton(title: "Excluir nota", symbol: "trash") { workspace.run { await $0.deleteNote() } }.disabled(editor.entryID == nil)
                 .opacity(editor.entryID == nil ? 0.35 : 1)
-            VersionLink(workspace: workspace, label: "v\(AppIdentity.version)").padding(.leading, 2)
+            VersionLink(workspace: workspace, label: AppIdentity.shortVersionLabel).lineLimit(1).fixedSize().padding(.leading, 2)
         }.padding(.horizontal, 14).frame(height: Metrics.barHeight)
     }
 }

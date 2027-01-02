@@ -14,7 +14,7 @@ PACKAGE=$(CDPATH= cd "$(dirname "$0")/.." >/dev/null 2>&1 && pwd)
 ROOT=$(dirname "$PACKAGE")
 OUTPUT="$ROOT/build/swift"
 APP="$OUTPUT/Caderno Swift.app"
-VERSION=1.4.7
+VERSION=$(sed -n 's/.*static let version = "\(.*\)"/\1/p' "$PACKAGE/Sources/Nucleo/LocalFiles.swift")
 BUNDLE_ID=org.caderno.pensamentos.swift
 
 [ -f "$ROOT/build/libsodium/lib/libsodium.a" ] || fail 'Rode antes prototipo-swift/scripts/build_libsodium.command.'
@@ -31,8 +31,13 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources" "$WORK/Caderno.iconset"
 cp .build/release/Caderno "$CONTENTS/MacOS/Caderno"
 strip -S -x "$CONTENTS/MacOS/Caderno"
 cp "$ROOT/src/caderno/assets/icon.png" "$CONTENTS/Resources/simbolo.png"
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$ROOT/src" "$ROOT/.venv/bin/python" -m caderno.release_notes \
-    --version "$VERSION" --output "$CONTENTS/Resources/novidades.md"
+# Recusa a montagem se o CHANGELOG não começar pelas novidades desta versão.
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$ROOT/src" "$ROOT/.venv/bin/python" -c '
+import sys
+from pathlib import Path
+from caderno.release_notes import public_notes
+Path(sys.argv[3]).write_text(public_notes(Path(sys.argv[1]).read_text("utf-8"), sys.argv[2]), "utf-8")
+' "$PACKAGE/CHANGELOG.md" "$VERSION" "$CONTENTS/Resources/novidades.md"
 for SIZE in 16 32 128 256 512; do
     sips -z $SIZE $SIZE "$PACKAGE/macos/icone.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}.png" >/dev/null
     sips -z $((SIZE * 2)) $((SIZE * 2)) "$PACKAGE/macos/icone.png" --out "$WORK/Caderno.iconset/icon_${SIZE}x${SIZE}@2x.png" >/dev/null
@@ -50,7 +55,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleName</key><string>Caderno Swift</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleShortVersionString</key><string>${VERSION%%-*}</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>

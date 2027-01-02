@@ -1,12 +1,14 @@
 import Cofre
 import Foundation
 
-/// Identidade do aplicativo. O protótipo usa outra para conviver com o app em Python.
+/// Identidade do aplicativo. A versão em Swift usa outra para conviver com o app em Python.
 public enum AppIdentity {
     public static let bundleID = "org.caderno.pensamentos.swift"
-    /// Versão do app em Python cuja experiência este protótipo reproduz.
-    public static let version = "1.4.7"
-    public static let versionLabel = "Versão \(version) · protótipo Swift"
+    /// Fonte única da versão; `montar_app.command` a lê desta linha.
+    public static let version = "2.0.0-beta.1"
+    public static let versionLabel = "Versão \(version)"
+    /// Rótulo curto para a barra da nota, que precisa caber na janela mínima.
+    public static let shortVersionLabel = "2.0 beta"
     static let folder = "Caderno de Pensamentos (Swift)"
 }
 

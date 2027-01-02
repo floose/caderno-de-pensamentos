@@ -10,7 +10,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Mudanças de UI continuam exigindo roteiro curto e reproduzível na janela real. `testar_ui.command` deve iniciar a UI em perfil sintético seguro; os testes automatizados focados não substituem o aceite visual.
 - Registrar precisamente o escopo executado e o que ficou pendente. Um build-only ou probe do pacote não equivale a teste interativo da janela principal.
 
-## Protótipo em Swift · 2027-01-01
+## Versão 2.0.0-beta.1 em Swift · 2027-01-02
 
 - **Requisito eliminatório:** toda versão nova, inclusive a 2.0, abre todos os cofres antigos.
 - Fica em [`prototipo-swift/`](prototipo-swift/README.md), na `main`, ao lado da versão em Python; as regras de branches e tags estão no [`AGENTS.md`](AGENTS.md). Cobre os recursos da 1.4.7; o app em Python não mudou.
@@ -18,7 +18,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Testes automáticos: 39 testes em Swift, ensaio de interação fora da tela, leitura cruzada com o Python e com 12 revisões históricas do cofre, e prova do cofre no App Sandbox, todos aprovados.
 - Medição local com 5.000 notas e quase 100 MB: abrir caiu de 1,35 s para cerca de 0,6 s, e salvar, de 1,1 s para cerca de 0,25 s, com a leitura rápida de datas. Cerca de 0,31 s da abertura é a derivação da senha, proposital. Pacote de 2,5 MB, contra 49 MB em Python.
 - Ensaio na janela real (`Ensaio --janela`) aprovado a partir da fonte: última base, senha, cliques na lista e nos filtros, e aviso de rascunho ao encerrar.
-- Pendente: aceite manual no app montado, inclusive seletores do macOS, reabertura da última base com App Sandbox e arrastar ou colar imagens.
+- Aceite manual do usuário em 2027-01-02, no app montado. A versão é definida em `prototipo-swift/Sources/Nucleo/LocalFiles.swift`, e as novidades, em `prototipo-swift/CHANGELOG.md`; a montagem recusa versão sem novidades.
 
 ## Versão 1.4.7 · imagens
 
