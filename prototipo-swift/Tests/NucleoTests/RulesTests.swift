@@ -11,6 +11,17 @@ import Testing
         #expect([1, 499, 1_500, 2_554_000].map(NoteText.imageSize) == ["1 kB", "1 kB", "2 kB", "2.554 kB"])
     }
 
+    @Test(arguments: [
+        (0, "Menos de 1 MB"), (999_999, "Menos de 1 MB"), (1_000_000, "1 de 100 MB"), (12_990_000, "12 de 100 MB"),
+        (99_999_999, "99 de 100 MB"), (100_000_000, "100 de 100 MB"),
+    ]) func describesUsage(bytes: Int, label: String) { #expect(VaultUsage(bytes: bytes).label == label) }
+
+    @Test func explainsUsageAndWarnsNearTheLimit() {
+        #expect(VaultUsage(bytes: 12_990_000).detail == "Textos e imagens salvos: 12,9 MB. O limite de cada base é 100 MB.")
+        #expect(VaultUsage(bytes: 340_000).detail.contains("340 kB"))
+        #expect(!VaultUsage(bytes: 89_999_999).isNearLimit && VaultUsage(bytes: 90_000_000).isNearLimit)
+    }
+
     @Test func parsesTags() { #expect(NoteText.parseTags(" #a, b ,, ##c d, a") == ["a", "b", "c d"]) }
 
     @Test func togglesEmphasis() {

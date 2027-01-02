@@ -27,6 +27,11 @@ import SwiftUI
         try await draw("02_principal")
         try await draw("03_principal_escuro", dark: true)
         try await draw("04_janela_minima", size: Metrics.minimumWindowSize)
+        for megabytes in [12, 94] {
+            book.usage = VaultUsage(bytes: megabytes * 1_000_000)
+            try await draw("04_uso_\(megabytes)")
+            try await draw("04_uso_\(megabytes)_escuro", dark: true)
+        }
         await book.selectNote("nota-1")
         try await draw("04b_titulo_longo", size: Metrics.minimumWindowSize)
         await book.selectNote("nota-0")

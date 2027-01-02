@@ -100,7 +100,7 @@ private struct BaseStatus: View {
             Image(systemName: "lock.open").foregroundStyle(Palette.accent)
             VStack(alignment: .leading, spacing: 2) {
                 Text(workspace.notebook.fileName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                Text("Base aberta").foregroundStyle(Palette.muted)
+                UsageIndicator(usage: workspace.notebook.usage)
             }.font(.system(size: 12))
             Spacer(minLength: 0)
             Menu {
@@ -112,7 +112,26 @@ private struct BaseStatus: View {
             } label: { Image(systemName: "ellipsis.circle").font(.system(size: 15)) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Backup, senha e fechar base")
                 .accessibilityLabel("Ações da base")
-        }.padding(.horizontal, 16).frame(height: 58)
+        }.padding(.horizontal, 16).frame(height: 66)
+    }
+}
+
+/// Espaço ocupado da base, em texto e numa barra fina.
+private struct UsageIndicator: View {
+    let usage: VaultUsage
+
+    var body: some View {
+        let color = usage.isNearLimit ? Palette.count : Palette.accent
+        VStack(alignment: .leading, spacing: 5) {
+            Text(usage.label).foregroundStyle(usage.isNearLimit ? Palette.count : Palette.muted).monospacedDigit()
+            GeometryReader { area in
+                Capsule().fill(Palette.control)
+                // Uma base quase vazia ainda mostra um ponto.
+                Capsule().fill(color).frame(width: max(3, area.size.width * usage.fraction))
+            }.frame(height: 3)
+        }
+        .contentShape(.rect).help(usage.detail)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Espaço usado").accessibilityValue(usage.detail)
     }
 }
 

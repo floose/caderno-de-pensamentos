@@ -266,6 +266,19 @@ import Testing
         #expect(notebook.editor.entryID == first && notebook.document?.entries[1].body == "b2")
     }
 
+    @Test func usageFollowsSavedContent() async throws {
+        await create()
+        #expect(notebook.usage.bytes == 0)
+        await write("Não", "é")
+        #expect(notebook.usage.bytes == 6)
+        await notebook.pasteImage(try Data(contentsOf: pixel))
+        #expect(notebook.usage.bytes == 6)
+        #expect(await notebook.saveNote())
+        #expect(notebook.usage.bytes == 6 + notebook.editor.attachments[0].data.count)
+        #expect(await notebook.closeVault())
+        #expect(notebook.usage.bytes == 0)
+    }
+
     @Test func actionsDoNotOverlap() async {
         await notebook.perform { book in
             #expect(await book.perform { _ in true } == nil)

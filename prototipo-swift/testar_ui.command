@@ -51,6 +51,8 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
  8. Menu "...": exporte um backup, altere a senha e restaure o backup com a senha antiga.
  9. Encerre com Cmd+Q e um rascunho alterado. Esperado: a pergunta aparece antes de fechar.
 10. Abra de novo. Esperado: pede só a senha da última base, sem escolher arquivo ou pasta.
+11. Uso da base, no canto inferior esquerdo. Esperado: "Menos de 1 MB" na base nova; depois de salvar
+    imagens que somem mais de 1 MB, "1 de 100 MB" ou mais. Parar o ponteiro ali mostra o valor exato.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

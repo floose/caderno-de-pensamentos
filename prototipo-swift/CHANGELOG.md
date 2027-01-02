@@ -2,6 +2,15 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.2 — quanto cabe na sua base
+
+- **Uso da base.** O canto inferior esquerdo mostra o espaço ocupado, como "12 de 100 MB". Pare o ponteiro ali para ver o valor exato.
+- **Aviso antes de encher.** A partir de 90 MB, o indicador fica vermelho.
+
+### Detalhes técnicos
+
+- A soma vem de `Snapshot.contentSize`, a mesma que o cofre confere ao gravar. Considera só o que já foi salvo.
+
 ## 2.0.0-beta.1 — um Caderno feito para o Mac
 
 - **Aplicativo nativo.** O Caderno foi refeito para o macOS e traz os recursos da versão 1.4.7.

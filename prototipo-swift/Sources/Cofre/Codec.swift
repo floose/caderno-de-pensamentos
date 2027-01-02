@@ -102,10 +102,9 @@ enum Codec {
         return Prepared(manifest: manifest, attachments: snapshot.attachments)
     }
 
-    /// Títulos, corpos e imagens, sem metadados nem escapes do JSON.
+    /// Confere o conteúdo contra `VaultLimits.content`.
     private static func contentSize(_ snapshot: Snapshot) throws -> Int {
-        let text = snapshot.document.entries.reduce(0) { $0 + $1.title.utf8.count + $1.body.utf8.count }
-        let size = snapshot.attachments.reduce(text) { $0 + $1.data.count }
+        let size = snapshot.contentSize
         guard size <= VaultLimits.content else {
             throw VaultError.capacityExceeded(.content, actualBytes: size, limitBytes: VaultLimits.content)
         }

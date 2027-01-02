@@ -67,6 +67,12 @@ public struct Snapshot: Equatable, Sendable {
     public init(document: Document, attachments: [Attachment] = []) {
         self.document = document; self.attachments = attachments
     }
+
+    /// Bytes de títulos, corpos e imagens, comparados com `VaultLimits.content`. Não inclui metadados.
+    public var contentSize: Int {
+        let text = document.entries.reduce(0) { $0 + $1.title.utf8.count + $1.body.utf8.count }
+        return attachments.reduce(text) { $0 + $1.data.count }
+    }
 }
 
 /// Orçamento excedido numa gravação recusada.

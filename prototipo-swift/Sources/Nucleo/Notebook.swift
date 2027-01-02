@@ -12,6 +12,8 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
 @MainActor @Observable public final class Notebook {
     public internal(set) var document: Document?
     public internal(set) var fileName = ""
+    /// Calculado a cada revisão salva; o rascunho não conta.
+    public internal(set) var usage = VaultUsage(bytes: 0)
     public var query = NoteQuery()
     public internal(set) var writingMode = WritingMode.normal
     /// Cada pedido de foco tem um número, para repetir o mesmo destino.
@@ -170,6 +172,7 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
     func publish(_ snapshot: Snapshot) {
         document = snapshot.document
         attachments = snapshot.attachments
+        usage = VaultUsage(bytes: snapshot.contentSize)
         searchTexts = [:]
     }
 
@@ -197,6 +200,7 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
         session = nil
         document = nil
         attachments = []
+        usage = VaultUsage(bytes: 0)
         searchTexts = [:]
         fileName = ""
         query = NoteQuery()
