@@ -2,6 +2,18 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.5 — cartas justificadas
+
+- **Texto justificado no Modo Carta.** O botão "Justificar" alinha as duas margens enquanto você escreve e também na visualização. "Alinhar à esquerda" volta ao normal.
+- **Só a aparência muda.** Os hífens no fim das linhas aparecem apenas na tela: não entram no texto, na cópia nem na exportação.
+- **Escolha lembrada.** O Caderno guarda a preferência neste Mac, para todas as bases.
+- **Barra mais limpa.** No Modo Carta, o título aparece só na página.
+
+### Detalhes técnicos
+
+- O alinhamento é um estilo de parágrafo do editor; `NoteEditor.body` e o formato CPV1 não mudam. A preferência é o arquivo vazio `carta-justificada`, na pasta de configuração.
+- Títulos e blocos de código continuam à esquerda na visualização.
+
 ## 2.0.0-beta.4 — várias bases abertas
 
 - **Mais de uma base ao mesmo tempo.** Com o Caderno aberto, clique com o botão direito no ícone dele no Dock e escolha "Abrir nova janela". Ela permite criar uma base ou abrir outra que já existe.

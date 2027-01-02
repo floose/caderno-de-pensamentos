@@ -47,6 +47,11 @@ import SwiftUI
         book.toggleLetter()
         try await draw("08_carta")
         try await draw("09_carta_escuro", dark: true)
+        application.workspace.letterStyle.toggleJustified()
+        try await draw("09b_carta_justificada", size: Metrics.minimumWindowSize)
+        book.togglePreview()
+        try await draw("09c_carta_justificada_visualizacao")
+        book.togglePreview()
         try await drawDialogs()
     }
 

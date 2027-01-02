@@ -79,6 +79,7 @@ import Cofre
         await settle()
         check("a nota mais recente abre no editor", text.string == book.document?.entries[0].body)
         await exerciseWriting()
+        await exerciseLetterAlignment(folder)
         await exerciseNavigation()
         await exerciseDrafts()
         try await exerciseImages()
@@ -119,6 +120,34 @@ import Cofre
         text.cancelOperation(nil)
         await settle()
         check("Esc sem alterações não muda nada", book.writingMode == .normal && !book.editor.isDirty)
+    }
+
+    private func isJustified(at index: Int = 0) -> Bool {
+        (text.textStorage?.attribute(.paragraphStyle, at: index, effectiveRange: nil) as? NSParagraphStyle)?.alignment == .justified
+    }
+
+    private func exerciseLetterAlignment(_ folder: URL) async {
+        let style = application.workspace.letterStyle, original = text.string
+        await press("l", [.command, .control])
+        let cursor = NSRange(location: 20, length: 5)
+        text.setSelectedRange(cursor)
+        style.toggleJustified()
+        await settle()
+        check("justificar não muda texto, cursor nem rascunho", isJustified() && text.string == original && text.selectedRange() == cursor && !book.editor.isDirty)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        type("Novo.\n\n")
+        check("o que é digitado fica justificado", isJustified() && isJustified(at: 7))
+        await press("e", [.command, .control])
+        check("fora da Carta o texto volta à esquerda", !isJustified() && !isJustified(at: 7))
+        text.undoManager?.undo()
+        await settle()
+        await press("l", [.command, .control])
+        check("desfazer não traz de volta o alinhamento antigo", text.string == original && isJustified() && !book.editor.isDirty)
+        check("a escolha é lembrada ao abrir o aplicativo", LetterStyle(environment: book.environment).isJustified)
+        style.toggleJustified()
+        await settle()
+        check("alinhar à esquerda também é lembrado", !isJustified() && !LetterStyle(environment: book.environment).isJustified)
+        await press("e", [.command, .control])
     }
 
     private func exerciseNavigation() async {

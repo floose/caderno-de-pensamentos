@@ -58,6 +58,8 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
     Esperado: tela de entrada, sem pedir senha. Escolha a base que já está aberta: aparece um aviso.
     Crie outra base. Cmd+S, busca e Cmd+Z valem só para a janela em uso.
 13. Deixe um rascunho em cada janela e use Cmd+Q. Cancele na segunda pergunta: as duas continuam abertas.
+14. Ctrl+Cmd+L e "Justificar". Esperado: margens retas, com hífens só na tela; cursor no lugar e nenhum
+    rascunho novo. Escreva, use Cmd+Z e "Visualizar". Fora da Carta, o texto volta à esquerda.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

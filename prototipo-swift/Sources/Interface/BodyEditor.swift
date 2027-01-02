@@ -11,6 +11,7 @@ import SwiftUI
     var onEscape: (() -> Void)?
     private let editor: NoteEditor
     private var revision = -1
+    private var isJustified = false
 
     init(editor: NoteEditor) {
         self.editor = editor
@@ -24,22 +25,19 @@ import SwiftUI
         textView.delegate = self
         // Desfazer e refazer nem sempre avisam o delegado; sem isto, o rascunho ficaria desatualizado.
         for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
-            NotificationCenter.default.addObserver(self, selector: #selector(textDidChange), name: name, object: undo)
+            NotificationCenter.default.addObserver(self, selector: #selector(undoDidChange), name: name, object: undo)
         }
         textView.owner = self
     }
 
     private func configureText() {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineHeightMultiple = 1.3
         textView.isRichText = false
         textView.allowsUndo = true
         textView.drawsBackground = false
         textView.font = Typeface.serif(16.5)
         textView.textColor = Palette.inkText
         textView.insertionPointColor = Palette.accentText
-        textView.defaultParagraphStyle = paragraph
-        textView.typingAttributes[.paragraphStyle] = paragraph
+        applyParagraphStyle()
         textView.textContainerInset = NSSize(width: 0, height: 4)
         textView.textContainer?.lineFragmentPadding = 0
         textView.isVerticallyResizable = true
@@ -55,11 +53,30 @@ import SwiftUI
         textView.setAccessibilityLabel("Texto da nota")
     }
 
+    /// Alinha o texto sem mudar conteúdo, cursor, rascunho nem desfazer.
+    func justify(_ isJustified: Bool) {
+        guard self.isJustified != isJustified else { return }
+        self.isJustified = isJustified
+        applyParagraphStyle()
+        if isFocused { textView.scrollRangeToVisible(textView.selectedRange()) }
+    }
+
+    private func applyParagraphStyle() {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineHeightMultiple = 1.3
+        paragraph.justify(isJustified)
+        textView.defaultParagraphStyle = paragraph
+        textView.typingAttributes[.paragraphStyle] = paragraph
+        guard let storage = textView.textStorage else { return }
+        storage.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: storage.length))
+    }
+
     /// Recarrega só quando outro conteúdo entrou no editor.
     func synchronize() {
         guard revision != editor.revision else { return }
         revision = editor.revision
         textView.string = editor.body
+        applyParagraphStyle()
         textView.breakUndoCoalescing()
         undo.removeAllActions()
         textView.setSelectedRange(NSRange(location: 0, length: 0))
@@ -71,6 +88,12 @@ import SwiftUI
     func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
     func textDidChange(_ notification: Notification) { editor.body = textView.string }
+
+    /// O trecho restaurado volta com o alinhamento que tinha quando foi apagado.
+    @objc private func undoDidChange() {
+        editor.body = textView.string
+        applyParagraphStyle()
+    }
 
     func focus() { textView.window?.makeFirstResponder(textView) }
 
@@ -118,14 +141,19 @@ struct BodyEditorView: NSViewRepresentable {
     let bodyEditor: BodyEditor
     /// Lida aqui para o SwiftUI atualizar o campo quando outra nota é carregada.
     let revision: Int
+    let isJustified: Bool
 
     func makeNSView(context: Context) -> NSScrollView { bodyEditor.scrollView }
-    func updateNSView(_ view: NSScrollView, context: Context) { bodyEditor.synchronize() }
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        bodyEditor.synchronize()
+        bodyEditor.justify(isJustified)
+    }
 }
 
 /// Texto formatado somente para leitura, sem ações ao clicar.
 struct PreviewTextView: NSViewRepresentable {
     let source: String
+    var isJustified = false
     var onEscape: () -> Void = {}
 
     final class ReadOnlyTextView: NSTextView {
@@ -154,27 +182,44 @@ struct PreviewTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? ReadOnlyTextView else { return }
         text.onEscape = onEscape
-        guard context.coordinator.source != source else { return }
+        guard context.coordinator.source != source || context.coordinator.isJustified != isJustified else { return }
         context.coordinator.source = source
-        text.textStorage?.setAttributedString(PreviewStyle.attributed(MarkdownPreview.render(source)))
+        context.coordinator.isJustified = isJustified
+        text.textStorage?.setAttributedString(PreviewStyle.attributed(MarkdownPreview.render(source), isJustified: isJustified))
     }
 
-    final class Coordinator { var source: String? }
+    final class Coordinator { var source: String?; var isJustified = false }
     func makeCoordinator() -> Coordinator { Coordinator() }
+}
+
+private extension NSMutableParagraphStyle {
+    /// Justifica com hífens só na tela; sem eles, sobram espaços largos entre as palavras.
+    func justify(_ isJustified: Bool) {
+        alignment = isJustified ? .justified : .natural
+        usesDefaultHyphenation = isJustified
+    }
 }
 
 /// Aparência dos estilos do Markdown.
 enum PreviewStyle {
-    static func attributed(_ segments: [PreviewSegment]) -> NSAttributedString {
+    static func attributed(_ segments: [PreviewSegment], isJustified: Bool = false) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        for segment in segments { result.append(NSAttributedString(string: segment.text, attributes: attributes(segment.styles))) }
+        for segment in segments {
+            result.append(NSAttributedString(string: segment.text, attributes: attributes(segment.styles, isJustified: isJustified && canJustify(segment))))
+        }
         return result
     }
 
-    private static func attributes(_ styles: Set<PreviewSegment.Style>) -> [NSAttributedString.Key: Any] {
+    /// Títulos e blocos de código ficam à esquerda; código no meio da frase acompanha o parágrafo.
+    private static func canJustify(_ segment: PreviewSegment) -> Bool {
+        !segment.styles.contains { if case .heading = $0 { true } else { $0 == .code && segment.text.contains("\n") } }
+    }
+
+    private static func attributes(_ styles: Set<PreviewSegment.Style>, isJustified: Bool) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.25
         paragraph.paragraphSpacing = 7
+        paragraph.justify(isJustified)
         var size = 16.5, color = Palette.inkText
         var isBold = styles.contains(.bold)
         var result: [NSAttributedString.Key: Any] = [:]

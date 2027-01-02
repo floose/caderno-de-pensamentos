@@ -32,10 +32,11 @@ struct EditorPane: View {
     }
 
     private var bodyField: some View {
-        ZStack {
-            BodyEditorView(bodyEditor: workspace.bodyEditor, revision: editor.revision)
+        let isJustified = notebook.writingMode == .letter && workspace.letterStyle.isJustified
+        return ZStack {
+            BodyEditorView(bodyEditor: workspace.bodyEditor, revision: editor.revision, isJustified: isJustified)
                 .opacity(editor.isPreviewing ? 0 : 1).allowsHitTesting(!editor.isPreviewing).accessibilityHidden(editor.isPreviewing)
-            if editor.isPreviewing { PreviewTextView(source: editor.body) { workspace.run { await $0.escape() } } }
+            if editor.isPreviewing { PreviewTextView(source: editor.body, isJustified: isJustified) { workspace.run { await $0.escape() } } }
         }
         .overlay(alignment: .topLeading) {
             if editor.body.isEmpty && !editor.isPreviewing {
@@ -74,19 +75,25 @@ private struct EditorToolbar: View {
     }
 }
 
-/// Barra do modo expandido; o título só aparece aqui para não sair da vista.
+/// Barra do modo expandido. O título aparece aqui só fora da Carta, que já o mostra na página.
 private struct WritingBar: View {
     let workspace: Workspace
 
     var body: some View {
-        let notebook = workspace.notebook
+        let notebook = workspace.notebook, isLetter = notebook.writingMode == .letter
         ZStack {
-            Text(notebook.editor.title.isEmpty ? "Sem título" : notebook.editor.title).fontWeight(.medium).foregroundStyle(Palette.muted)
-                .lineLimit(1).padding(.horizontal, 330)
+            if !isLetter {
+                Text(notebook.editor.title.isEmpty ? "Sem título" : notebook.editor.title).fontWeight(.medium).foregroundStyle(Palette.muted)
+                    .lineLimit(1).padding(.horizontal, 330)
+            }
             HStack(spacing: 8) {
                 Spacer()
                 Button(notebook.editor.isPreviewing ? "Editar" : "Visualizar") { notebook.togglePreview() }.help("Alternar a visualização")
-                Button(notebook.writingMode == .letter ? "Largura ampla" : "Modo Carta") { notebook.toggleLetter() }.help("⌃⌘L")
+                if isLetter {
+                    Button(workspace.letterStyle.isJustified ? "Alinhar à esquerda" : "Justificar") { workspace.letterStyle.toggleJustified() }
+                        .help("Muda só a aparência na tela, não o texto da nota")
+                }
+                Button(isLetter ? "Largura ampla" : "Modo Carta") { notebook.toggleLetter() }.help("⌃⌘L")
                 Button("Voltar ao caderno") { notebook.toggleExpanded() }.help("⌃⌘E ou Esc")
             }.buttonStyle(CadernoButtonStyle())
         }.padding(.leading, Metrics.windowControlsWidth).padding(.trailing, 14).frame(height: Metrics.barHeight)

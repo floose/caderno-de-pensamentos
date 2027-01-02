@@ -12,6 +12,7 @@ import SwiftUI
 @MainActor public final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let environment: AppEnvironment
     private let openVaults = OpenVaults()
+    private let letterStyle: LetterStyle
     private var desks: [Desk] = []
     private var active: Desk!
     private var isQuitting = false
@@ -23,6 +24,7 @@ import SwiftUI
 
     public init(environment: AppEnvironment = .current()) {
         self.environment = environment
+        letterStyle = LetterStyle(environment: environment)
         super.init()
     }
 
@@ -47,7 +49,7 @@ import SwiftUI
 
     /// Monta uma janela sem mostrá-la; os ensaios a usam fora da tela.
     public func openWindow() {
-        let workspace = Workspace(environment: environment, openVaults: openVaults)
+        let workspace = Workspace(environment: environment, openVaults: openVaults, letterStyle: letterStyle)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: Metrics.windowSize),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = Workspace.untitledWindow

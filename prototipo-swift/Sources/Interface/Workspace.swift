@@ -6,6 +6,7 @@ import SwiftUI
 /// Liga o caderno à janela: diálogos, editor de texto e ações dos menus.
 @MainActor @Observable public final class Workspace {
     public let notebook: Notebook
+    let letterStyle: LetterStyle
     @ObservationIgnored public let dialogs = SheetDialogs()
     @ObservationIgnored let bodyEditor: BodyEditor
     var isCalendarShown = false
@@ -13,7 +14,8 @@ import SwiftUI
     /// Nome da janela sem base aberta.
     static let untitledWindow = "Caderno de Pensamentos"
 
-    public init(environment: AppEnvironment, openVaults: OpenVaults) {
+    public init(environment: AppEnvironment, openVaults: OpenVaults, letterStyle: LetterStyle) {
+        self.letterStyle = letterStyle
         notebook = Notebook(environment: environment, openVaults: openVaults)
         bodyEditor = BodyEditor(editor: notebook.editor)
         notebook.dialogs = dialogs
