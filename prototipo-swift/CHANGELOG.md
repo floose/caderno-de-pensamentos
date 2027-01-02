@@ -2,6 +2,16 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.7 — colar texto volta a funcionar
+
+- **Colar texto corrigido.** ⌘V no corpo da nota não colava nenhum texto. Agora cola o que foi copiado de páginas, arquivos e outros aplicativos, sem a formatação de origem e mantendo o Markdown.
+- **Texto com imagem.** Quando a cópia traz as duas coisas, entra o texto. Para anexar a imagem, use "Colar imagem".
+
+### Detalhes técnicos
+
+- Causa: `NoteTextView` redefinia `readablePasteboardTypes`, e o `pasteAsPlainText` do sistema não encontrava o tipo antigo que procura; a colagem terminava sem erro. `BodyEditor.paste(from:)` agora lê e insere o texto diretamente.
+- O defeito existia desde a `2.0.0-beta.1`. Os testes só colavam imagens; o ensaio de interação passou a cobrir seis origens de texto, seleção, desfazer e imagens, numa área de transferência privada.
+
 ## 2.0.0-beta.6 — notas em PDF
 
 - **Salvar em PDF.** No botão de exportar ou no menu Nota, a opção "Salvar em PDF…" cria um arquivo A4 com o título, o texto formatado e as imagens da nota.

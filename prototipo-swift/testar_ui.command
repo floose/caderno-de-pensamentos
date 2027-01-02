@@ -62,6 +62,8 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
     rascunho novo. Escreva, use Cmd+Z e "Visualizar". Fora da Carta, o texto volta à esquerda.
 15. Botão de exportar > "Salvar em PDF…". Esperado: janela do macOS com o título da nota como nome, na
     pasta da base; depois, o aviso "PDF salvo". Abra o arquivo: texto, acentos e imagens inteiras.
+16. Copie um trecho de uma página e outro de um arquivo .md aberto num editor; cole com Cmd+V no texto.
+    Esperado: o texto entra sem formatação, com o Markdown intacto, e Cmd+Z o retira de uma vez.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

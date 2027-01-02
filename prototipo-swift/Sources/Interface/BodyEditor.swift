@@ -114,22 +114,47 @@ import SwiftUI
     }
 
     /// PNG ou TIFF copiado; nil se não houver imagem.
-    static func clipboardImage() -> Data? {
-        let pasteboard = NSPasteboard.general
-        return pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
+    static func clipboardImage(_ board: NSPasteboard = .general) -> Data? {
+        board.data(forType: .png) ?? board.data(forType: .tiff)
     }
+
+    /// Texto copiado, sem formatação; nil se não houver.
+    private static func clipboardText(_ board: NSPasteboard) -> String? {
+        let text = board.string(forType: .string) ?? board.data(forType: .markdown).flatMap { String(data: $0, encoding: .utf8) }
+            ?? board.data(forType: .rtf).flatMap { NSAttributedString(rtf: $0, documentAttributes: nil)?.string }
+        return text.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Cola o texto ou anexa a imagem. Com os dois na cópia, vale o texto, pois a imagem costuma ser só
+    /// um retrato dele; a exceção é o endereço que o navegador junta ao copiar uma imagem.
+    func paste(from board: NSPasteboard) {
+        let image = Self.clipboardImage(board), text = Self.clipboardText(board)
+        if let image, text.map(Self.isWebAddress) ?? true { onPasteImage?(image); return }
+        guard let text else { return NSSound.beep() }
+        textView.breakUndoCoalescing()
+        textView.insertText(text, replacementRange: textView.selectedRange())
+        textView.breakUndoCoalescing()
+        textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
+    private static func isWebAddress(_ text: String) -> Bool {
+        !text.contains(where: \.isWhitespace) && ["http", "https"].contains(URL(string: text)?.scheme?.lowercased())
+    }
+}
+
+private extension NSPasteboard.PasteboardType {
+    static let markdown = NSPasteboard.PasteboardType("net.daringfireball.markdown")
 }
 
 final class NoteTextView: NSTextView {
     weak var owner: BodyEditor?
 
-    /// Uma imagem copiada vira anexo; qualquer outra coisa entra como texto simples.
-    override func paste(_ sender: Any?) {
-        if let data = BodyEditor.clipboardImage() { owner?.onPasteImage?(data) } else { pasteAsPlainText(sender) }
-    }
+    // `pasteAsPlainText` do sistema não cola nada quando `readablePasteboardTypes` é redefinido.
+    override func paste(_ sender: Any?) { owner?.paste(from: .general) }
+    override func pasteAsPlainText(_ sender: Any?) { paste(sender) }
 
     // Sem isto, o menu Colar fica inativo quando só há imagem copiada.
-    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string, .png, .tiff] }
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string, .markdown, .rtf, .png, .tiff] }
 
     /// Arrastar insere só texto; arquivos entram pela área de imagens.
     override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [.string] }

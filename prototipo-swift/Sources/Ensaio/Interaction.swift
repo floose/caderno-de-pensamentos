@@ -82,6 +82,7 @@ import PDFKit
         check("a nota mais recente abre no editor", text.string == book.document?.entries[0].body)
         await exerciseWriting()
         await exerciseLetterAlignment(folder)
+        await exercisePasting()
         await exerciseNavigation()
         await exerciseDrafts()
         try await exerciseImages()
@@ -123,6 +124,44 @@ import PDFKit
         text.cancelOperation(nil)
         await settle()
         check("Esc sem alterações não muda nada", book.writingMode == .normal && !book.editor.isDirty)
+    }
+
+    /// Usa uma área de transferência privada: a do usuário não é lida nem alterada.
+    private func exercisePasting() async {
+        let board = NSPasteboard.withUniqueName(), body = application.workspace.bodyEditor, original = text.string
+        defer { board.releaseGlobally() }
+        let markdown = "# Título\n\n- item **forte** \"reto\" --\n", source = Data(markdown.utf8), image = Synthetic.drawing()
+        let html = Data("<h1>Título</h1>".utf8), address = Data("https://example.com/a.png".utf8)
+        let rtf = NSAttributedString(string: markdown).rtf(from: NSRange(location: 0, length: markdown.utf16.count))!
+        func paste(_ contents: [NSPasteboard.PasteboardType: Data]) async {
+            board.clearContents()
+            for (type, data) in contents { board.setData(data, forType: type) }
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            body.paste(from: board)
+            await settle()
+        }
+        let origins: [(String, [NSPasteboard.PasteboardType: Data])] = [
+            ("simples", [.string: source]), ("do navegador", [.html: html, .string: source]), ("com formatação", [.rtf: rtf, .string: source]),
+            ("só em RTF", [.rtf: rtf]), ("em Markdown", [.init("net.daringfireball.markdown"): source]), ("com retrato em imagem", [.string: source, .png: image]),
+        ]
+        for (name, contents) in origins {
+            await paste(contents)
+            check("cola texto \(name)", text.string == markdown + original && book.editor.body == text.string && book.editor.attachments.count == 2)
+            text.undoManager?.undo()
+            check("⌘Z desfaz a colagem de texto \(name)", text.string == original && !book.editor.isDirty)
+        }
+        text.setSelectedRange(NSRange(location: 0, length: 7))
+        board.clearContents()
+        board.setString("Dar", forType: .string)
+        body.paste(from: board)
+        check("colar substitui a seleção", text.string == "Dar" + original.dropFirst(7))
+        text.undoManager?.undo()
+        for (name, contents) in [("sozinha", [.png: image]), ("com o endereço dela", [.png: image, .string: address])] as [(String, [NSPasteboard.PasteboardType: Data])] {
+            await paste(contents)
+            check("cola imagem \(name)", text.string == original && book.editor.attachments.count == 3)
+            book.discardChanges()
+            await settle()
+        }
     }
 
     private func isJustified(at index: Int = 0) -> Bool {

@@ -37,6 +37,8 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - Há só as ferramentas de linha de comando da Apple. Os testes rodam por `scripts/testar.command`; `swift test` direto não encontra o módulo `Testing`.
 - O App Sandbox dá acesso aos arquivos escolhidos, e não às pastas.
 - O campo de texto é o mesmo objeto em todos os modos de tela. Não o recrie: isso perde cursor, rolagem e desfazer.
+- Redefinir `readablePasteboardTypes` faz o `pasteAsPlainText` do sistema não colar nada, sem erro. Colar passa por `BodyEditor.paste(from:)`; texto tem prioridade sobre imagem.
+- Teste a área de transferência com `NSPasteboard.withUniqueName()`, nunca com a do usuário.
 - Os menus valem para a janela ativa e a consultam ao serem usados. Não guarde um caderno dentro de um item de menu.
 - Folhas precisam de conteúdo com tamanho fixo; com um mínimo flexível, encolhem e cortam o conteúdo.
 - A maior parte do tempo para abrir um cofre é a derivação da senha, proposital.
@@ -60,7 +62,7 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - ensaio de disco cheio e de interrupção durante a gravação;
 - nenhum defeito grave aberto.
 
-**Aceite manual ainda não relatado:** indicador de uso (`beta.2`), várias janelas (`beta.4`), Modo Carta justificado (`beta.5`), PDF (`beta.6`) e a cópia instalada da 1.4.7.
+**Aceite manual ainda não relatado:** indicador de uso (`beta.2`), várias janelas (`beta.4`), Modo Carta justificado (`beta.5`), PDF (`beta.6`), colar texto (`beta.7`) e a cópia instalada da 1.4.7.
 
 **Limitações conhecidas:**
 - Imagens acima de 12 milhões de pixels são recusadas nas duas versões.

@@ -5,7 +5,7 @@ import Foundation
 public enum AppIdentity {
     public static let bundleID = "org.caderno.pensamentos.swift"
     /// Fonte única da versão; `montar_app.command` a lê desta linha.
-    public static let version = "2.0.0-beta.6"
+    public static let version = "2.0.0-beta.7"
     public static let versionLabel = "Versão \(version)"
     /// Rótulo curto para a barra da nota, que precisa caber na janela mínima.
     public static let shortVersionLabel = "2.0 beta"
