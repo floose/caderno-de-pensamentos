@@ -66,6 +66,9 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
     Esperado: o texto entra sem formatação, com o Markdown intacto, e Cmd+Z o retira de uma vez.
 17. Clique na versão, no alto à direita: abas Recursos e Novidades. "Sobre o Caderno", ali e no menu
     Caderno, mostra nome, versão e autor; o link abre a página do projeto no navegador.
+18. Numa nota com três ou mais imagens, clique na primeira e use as setas direita e esquerda.
+    Esperado: "2 de 3" na barra, janela do mesmo tamanho e parada nas pontas. Esc fecha a imagem, o Sobre
+    e a janela da versão.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

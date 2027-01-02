@@ -67,6 +67,11 @@ enum Synthetic {
     }
 
     /// Recorte com borda e diagonal, que denunciam qualquer corte.
+    static func attachment(_ name: String, width: Int, height: Int) -> Attachment {
+        let data = NSBitmapImageRep(cgImage: picture(width: width, height: height)).representation(using: .png, properties: [:])!
+        return Attachment(id: name, name: name, mediaType: "image/png", data: data)
+    }
+
     static func picture(width: Int, height: Int) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

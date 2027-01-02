@@ -8,7 +8,7 @@ public enum AppIdentity {
     public static let author = "floose"
     public static let repository = URL(string: "https://github.com/floose/caderno-de-pensamentos")!
     /// Fonte única da versão; `montar_app.command` a lê desta linha.
-    public static let version = "2.0.0-beta.8"
+    public static let version = "2.0.0-beta.9"
     public static let versionLabel = "Versão \(version)"
     /// Rótulo curto para a barra da nota, que precisa caber na janela mínima.
     public static let shortVersionLabel = "2.0 beta"

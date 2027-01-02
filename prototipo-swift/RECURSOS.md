@@ -2,7 +2,7 @@
 
 - **Notas em Markdown**, com negrito (⌘B), itálico (⌘I) e visualização formatada.
 - **Modo expandido** (⌃⌘E) e **Modo Carta** (⌃⌘L), com texto justificado se você quiser.
-- **Imagens na nota:** arraste, cole um recorte de tela ou escolha um arquivo. Clique para ampliar.
+- **Imagens na nota:** arraste, cole um recorte de tela ou escolha um arquivo. Clique para ampliar e use ← e → para ver as outras.
 - **Rascunho protegido:** o Caderno pergunta antes de descartar o que não foi salvo (⌘S).
 
 ## Organizar e encontrar

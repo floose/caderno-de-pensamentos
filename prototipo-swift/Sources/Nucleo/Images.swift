@@ -48,6 +48,17 @@ public enum Images {
         try decode(try open(data).0, maximumSide: maximumSide)
     }
 
+    /// Dimensões em pixels na orientação exibida, sem decodificar a imagem.
+    public static func size(_ data: Data) throws -> CGSize {
+        let properties = CGImageSourceCopyPropertiesAtIndex(try open(data).0, 0, nil) as? [CFString: Any]
+        guard let width = properties?[kCGImagePropertyPixelWidth] as? Int, let height = properties?[kCGImagePropertyPixelHeight] as? Int else {
+            throw ImageError.invalid
+        }
+        // As orientações 5 a 8 giram a imagem um quarto de volta.
+        let isTurned = (properties?[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        return isTurned ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
     /// Renomeia mantendo bytes, ID e a extensão do formato real.
     public static func rename(_ attachment: Attachment, to requested: String) throws -> Attachment {
         guard let allowed = suffixes[attachment.mediaType] else { throw ImageError.invalid }

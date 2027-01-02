@@ -65,10 +65,11 @@ import SwiftUI
         try await draw("14_recursos", VersionDialog { _ in })
         try await draw("14b_novidades", VersionDialog(tab: .news) { _ in })
         try await draw("14c_sobre", AboutDialog {})
-        for (width, height) in [(1822, 1000), (500, 1900), (2400, 120)] {
-            let panel = SheetPanel(title: "recorte.png")
-            panel.show(ImageDialog(image: Synthetic.picture(width: width, height: height), name: "recorte.png", limit: CGSize(width: 1200, height: 700)) {})
-            try await save("15_ampliacao_\(width)x\(height)", panel, dark: false)
+        let images = [(1822, 1000), (500, 1900), (2400, 120)].map { Synthetic.attachment("recorte \($0)x\($1).png", width: $0, height: $1) }
+        for (index, image) in images.enumerated() {
+            let panel = SheetPanel(title: image.name)
+            panel.show(ImageDialog(gallery: ImageGallery(images, startingAt: index), limit: CGSize(width: 1200, height: 700)) {})
+            try await save("15_ampliacao_\(index + 1)", panel, dark: false)
         }
     }
 

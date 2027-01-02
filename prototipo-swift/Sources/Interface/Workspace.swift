@@ -35,14 +35,11 @@ import SwiftUI
         run { await $0.pasteImage(data) }
     }
 
+    /// Amplia a imagem `id`; as setas percorrem as outras imagens do rascunho.
     func showImage(_ id: String) {
-        guard let image = notebook.editor.attachments.first(where: { $0.id == id }) else { return }
-        run { [dialogs] _ in
-            guard let preview = try? Images.preview(image.data, maximumSide: 2400) else {
-                return await dialogs.alert("Imagem indisponível", "Não foi possível exibir a imagem anexada.")
-            }
-            await dialogs.showImage(preview, name: image.name)
-        }
+        let images = notebook.editor.attachments
+        guard let index = images.firstIndex(where: { $0.id == id }) else { return }
+        run { [dialogs] _ in await dialogs.showImages(ImageGallery(images, startingAt: index)) }
     }
 
     func showVersion() { run { [dialogs] _ in await dialogs.showVersion() } }

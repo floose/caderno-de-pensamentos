@@ -126,4 +126,16 @@ import Testing
             #expect(throws: (any Error).self) { try Images.rename(image, to: name) }
         }
     }
+
+    /// A folha é dimensionada por `size`; se divergir da imagem exibida, uma foto girada seria cortada.
+    @Test(arguments: [1, 3, 6, 8]) func tamanhoSegueAOrientacao(orientation: Int) throws {
+        let context = try #require(CGContext(data: nil, width: 60, height: 20, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let photo = NSMutableData()
+        let writer = try #require(CGImageDestinationCreateWithData(photo, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(writer, try #require(context.makeImage()), [kCGImagePropertyOrientation: orientation] as CFDictionary)
+        #expect(CGImageDestinationFinalize(writer))
+        let shown = try Images.preview(photo as Data, maximumSide: 100)
+        #expect(try Images.size(photo as Data) == CGSize(width: shown.width, height: shown.height))
+    }
 }

@@ -86,7 +86,7 @@ import SwiftUI
         await exercisePasting()
         await exerciseNavigation()
         await exerciseDrafts()
-        try await exerciseImages()
+        await exerciseImages()
         await exerciseInformation()
         await exercisePDF(folder)
         try await exerciseWindows(folder)
@@ -295,17 +295,65 @@ import SwiftUI
     }
 
     /// Mede a folha real da imagem ampliada, sem exibi-la, em proporções comuns de recortes.
-    private func exerciseImages() async throws {
-        for (width, height) in [(1822, 1000), (900, 420), (500, 1900), (2400, 120), (80, 50)] {
-            let image = Synthetic.picture(width: width, height: height)
-            let dialog = ImageDialog(image: image, name: "recorte.png", limit: CGSize(width: 1200, height: 700)) {}
-            let panel = SheetPanel(title: "recorte.png")
-            panel.show(dialog)
-            await settle()
-            let sheet = panel.frame.size, needed = dialog.sheetSize
-            check("a ampliação de \(width)×\(height) cabe inteira na folha",
-                  sheet.width >= needed.width && sheet.height >= needed.height && needed.height <= 700)
+    private func exerciseImages() async {
+        let images = [(1822, 1000), (900, 420), (500, 1900), (2400, 120), (80, 50)].map { width, height in
+            Synthetic.attachment("\(width)×\(height)", width: width, height: height)
         }
+        for (name, images) in images.map({ ($0.name, [$0]) }) + [("todas as imagens", images)] {
+            let dialog = ImageDialog(gallery: ImageGallery(images), limit: CGSize(width: 1200, height: 700)) {}
+            let sheet = informationPanel(dialog)
+            await settle()
+            check("a ampliação de \(name) cabe inteira na folha",
+                  sheet.frame.width >= dialog.sheetSize.width && sheet.frame.height >= dialog.sheetSize.height && dialog.sheetSize.height <= 700)
+        }
+        await exerciseImageKeys(Array(images.prefix(3)))
+        await exerciseEscape()
+    }
+
+    private func exerciseImageKeys(_ images: [Attachment]) async {
+        let gallery = ImageGallery(images, startingAt: 1)
+        let panel = informationPanel(ImageDialog(gallery: gallery, limit: CGSize(width: 1200, height: 700)) {})
+        await settle()
+        let size = panel.frame.size
+        for (label, key, index) in [("→ avança", Key.right, 2), ("→ para na última", .right, 2), ("← volta", .left, 1), ("← chega à primeira", .left, 0), ("← para na primeira", .left, 0)] {
+            await press(key, in: panel)
+            check("\(label) sem mudar a folha", gallery.index == index && panel.frame.size == size)
+        }
+        let single = ImageGallery([images[0]])
+        let singlePanel = informationPanel(ImageDialog(gallery: single, limit: CGSize(width: 1200, height: 700)) {})
+        await settle()
+        await press(.right, in: singlePanel)
+        check("com uma só imagem, a seta não faz nada", single.index == 0)
+    }
+
+    private func exerciseEscape() async {
+        var closed: [String] = []
+        let gallery = ImageGallery([Synthetic.attachment("a.png", width: 400, height: 300)])
+        let panels = [
+            ("a imagem", informationPanel(ImageDialog(gallery: gallery, limit: CGSize(width: 1200, height: 700)) { closed.append("a imagem") })),
+            ("o Sobre", informationPanel(AboutDialog { closed.append("o Sobre") })),
+            ("a janela da versão", informationPanel(VersionDialog { _ in closed.append("a janela da versão") })),
+        ]
+        await settle()
+        for (name, panel) in panels {
+            await press(.escape, in: panel)
+            check("Esc fecha \(name)", closed.last == name)
+        }
+        check("Esc fecha cada folha uma só vez", closed.count == panels.count)
+    }
+
+    private enum Key: UInt16 { case escape = 53, left = 123, right = 124 }
+
+    /// Entrega a tecla à folha como o teclado faria, sem exibi-la.
+    private func press(_ key: Key, in panel: NSPanel) async {
+        let (character, flags): (String, NSEvent.ModifierFlags) = switch key {
+        case .escape: ("\u{1B}", [])
+        case .left: ("\u{F702}", [.function, .numericPad])
+        case .right: ("\u{F703}", [.function, .numericPad])
+        }
+        panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                         characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: key.rawValue)!)
+        await settle()
     }
 
     private func exerciseDrafts() async {

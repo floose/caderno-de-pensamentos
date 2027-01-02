@@ -23,7 +23,7 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 
 ## Ponto de parada (2027-01-02)
 
-- A `2.0.0-beta.8` está publicada na `main`, com tag. O usuário começou o período de uso real; nenhum desenvolvimento está em andamento.
+- A `2.0.0-beta.9` está publicada na `main`, com tag. O usuário começou o período de uso real; nenhum desenvolvimento está em andamento.
 - Ao retomar, pergunte primeiro o que o uso mostrou. Defeitos relatados vêm antes de recursos novos. Confirme a versão instalada, pois um teste já falhou por estar numa cópia antiga.
 - As últimas mudanças foram feitas direto na `main`, a pedido do usuário. Se isso vale sempre, no lugar das branches curtas do `AGENTS.md`, ainda não foi decidido.
 
@@ -47,6 +47,7 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - Redefinir `readablePasteboardTypes` faz o `pasteAsPlainText` do sistema não colar nada, sem erro. Colar passa por `BodyEditor.paste(from:)`; texto tem prioridade sobre imagem.
 - Teste a área de transferência com `NSPasteboard.withUniqueName()`, nunca com a do usuário.
 - Os menus valem para a janela ativa e a consultam ao serem usados. Não guarde um caderno dentro de um item de menu.
+- `onExitCommand` só funciona com um elemento em foco. Em folhas sem campo de texto, use `closesOnEscape`.
 - Folhas precisam de conteúdo com tamanho fixo; com um mínimo flexível, encolhem e cortam o conteúdo.
 - A maior parte do tempo para abrir um cofre é a derivação da senha, proposital.
 - `montar_app.command` recusa a montagem se o app já existir ou se a versão não tiver novidades escritas.
@@ -69,7 +70,7 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - ensaio de disco cheio e de interrupção durante a gravação (adiado pelo usuário em 2027-01-02; não iniciar sem pedido);
 - nenhum defeito grave aberto.
 
-**Aceite manual:** o usuário aceitou todos os recursos da 2.0 até a `beta.8`. Falta só relatar a cópia instalada da 1.4.7.
+**Aceite manual:** o usuário aceitou todos os recursos da 2.0 até a `beta.9`. Falta só relatar a cópia instalada da 1.4.7.
 
 **Limitações conhecidas:**
 - Imagens acima de 12 milhões de pixels são recusadas nas duas versões.

@@ -49,7 +49,7 @@ import UniformTypeIdentifiers
         await present(title, dismissed: ()) { answer in
             DialogFrame(title: title, message: message) {
                 Button("Entendi") { answer(()) }.buttonStyle(CadernoButtonStyle(prominent: true)).keyboardShortcut(.defaultAction)
-            }.onExitCommand { answer(()) }
+            }.closesOnEscape { answer(()) }
         }
     }
 
@@ -60,7 +60,7 @@ import UniformTypeIdentifiers
                     .keyboardShortcut(cancelByDefault ? .defaultAction : .cancelAction)
                 Button(action) { answer(true) }.buttonStyle(CadernoButtonStyle(prominent: !cancelByDefault))
                     .keyboardShortcut(cancelByDefault ? nil : .defaultAction)
-            }.onExitCommand { answer(false) }
+            }.closesOnEscape { answer(false) }
         }
     }
 
@@ -99,10 +99,10 @@ import UniformTypeIdentifiers
         await present("Sobre o Caderno", isInformation: true, dismissed: ()) { answer in AboutDialog { answer(()) } }
     }
 
-    func showImage(_ image: CGImage, name: String) async {
+    func showImages(_ gallery: ImageGallery) async {
         let limit = window?.contentLayoutRect.insetBy(dx: 60, dy: 60).size ?? NSSize(width: 800, height: 600)
-        await present(name, isInformation: true, dismissed: ()) { answer in
-            ImageDialog(image: image, name: name, limit: limit) { answer(()) }
+        await present("Imagens da nota", isInformation: true, dismissed: ()) { answer in
+            ImageDialog(gallery: gallery, limit: limit) { answer(()) }
         }
     }
 

@@ -2,6 +2,16 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.9 — percorrer as imagens da nota
+
+- **Setas entre as imagens.** Com uma imagem ampliada, use → e ← para ver as outras da mesma nota. A barra mostra a posição, como "2 de 5", e tem botões para o mouse.
+- **Esc fecha a imagem.** A tecla não funcionava na imagem ampliada, na janela da versão nem no Sobre. Agora fecha todas elas.
+
+### Detalhes técnicos
+
+- Causa do Esc: `onExitCommand` só atua com um elemento em foco, e essas folhas não têm nenhum. `closesOnEscape` usa um atalho preso à folha.
+- `ImageGallery` guarda a posição e `ImageDialog` decodifica uma imagem por vez, fora da tela principal. A folha tem o tamanho da maior imagem da nota.
+
 ## 2.0.0-beta.8 — recursos à vista e janela Sobre
 
 - **Recursos do Caderno.** Ao clicar na versão, no canto superior direito, você vê tudo o que o Caderno faz. As novidades de cada versão ficam na aba ao lado.
