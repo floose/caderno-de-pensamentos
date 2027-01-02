@@ -21,6 +21,12 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - As duas ficam na `main`, abrem os mesmos cofres e têm identificadores próprios, por isso convivem no mesmo Mac.
 - A versão da 2.0 é definida em `prototipo-swift/Sources/Nucleo/LocalFiles.swift`.
 
+## Ponto de parada (2027-01-02)
+
+- A `2.0.0-beta.8` está publicada na `main`, com tag. O usuário começou o período de uso real; nenhum desenvolvimento está em andamento.
+- Ao retomar, pergunte primeiro o que o uso mostrou. Defeitos relatados vêm antes de recursos novos. Confirme a versão instalada, pois um teste já falhou por estar numa cópia antiga.
+- As últimas mudanças foram feitas direto na `main`, a pedido do usuário. Se isso vale sempre, no lugar das branches curtas do `AGENTS.md`, ainda não foi decidido.
+
 ## Decisões do usuário
 
 - **Requisito eliminatório:** toda versão nova abre todos os cofres antigos.
@@ -60,10 +66,10 @@ Os planos e relatórios da 1.0 foram apagados em 2027-01-02 por estarem superado
 - duas a três semanas de uso real sem perda de texto;
 - um backup exportado e restaurado pelo usuário;
 - uma atualização do app instalado sem problemas;
-- ensaio de disco cheio e de interrupção durante a gravação;
+- ensaio de disco cheio e de interrupção durante a gravação (adiado pelo usuário em 2027-01-02; não iniciar sem pedido);
 - nenhum defeito grave aberto.
 
-**Aceite manual ainda não relatado:** indicador de uso (`beta.2`), várias janelas (`beta.4`), Modo Carta justificado (`beta.5`), PDF (`beta.6`) e a cópia instalada da 1.4.7.
+**Aceite manual:** o usuário aceitou todos os recursos da 2.0 até a `beta.8`. Falta só relatar a cópia instalada da 1.4.7.
 
 **Limitações conhecidas:**
 - Imagens acima de 12 milhões de pixels são recusadas nas duas versões.
