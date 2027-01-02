@@ -1,6 +1,6 @@
 # Decisão de arquitetura do cofre — CPV1
 
-**Estado:** núcleo CPV1 implementado e testado com backend real. A versão candidata de 2026-12-22 passou na suíte final e no smoke gráfico automatizado; aceite físico, instalação limpa e aprovação global para dados particulares continuam pendentes. Este contrato foi reconciliado com o requisito confirmado e o código em 2026-12-04; os limites antigos do protótipo não são vigentes. Evidências em [`Plano_de_desenvolvimento_criptografia.md`](Plano_de_desenvolvimento_criptografia.md).
+**Estado:** em vigor. É a especificação única do cofre, implementada em `src/caderno/vault/` (Python) e `prototipo-swift/Sources/Cofre` (Swift). As referências a PyNaCl e à interface em Tk tratam da versão 1.x.
 
 ## Decisão
 

@@ -152,4 +152,4 @@ Os dois modos de sandbox usam `CADERNO_BUILD_DIR` quando definido e procuram o p
 
 ## Referências
 
-O [plano do projeto](Plano_do_projeto.md) registra os critérios pendentes para uso com dados pessoais. A [decisão de arquitetura](Decisao_de_arquitetura_cofre.md) descreve o formato CPV1 e seus limites. A [memória do projeto](MEMORIA_DO_PROJETO.md) reúne o estado da entrega e a retomada do trabalho.
+A [decisão de arquitetura](Decisao_de_arquitetura_cofre.md) descreve o formato CPV1 e seus limites. A [memória do projeto](MEMORIA_DO_PROJETO.md) reúne o estado atual, as decisões e as pendências.
