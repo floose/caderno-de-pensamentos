@@ -53,6 +53,7 @@ import SwiftUI
         try await draw("09c_carta_justificada_visualizacao")
         book.togglePreview()
         try await drawDialogs()
+        try NotePDF.render(Synthetic.printable(), isJustified: true).write(to: output.appending(path: "16_nota.pdf"))
     }
 
     private func drawDialogs() async throws {

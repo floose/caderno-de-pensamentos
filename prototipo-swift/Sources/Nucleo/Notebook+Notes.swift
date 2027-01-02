@@ -144,12 +144,36 @@ extension Notebook {
         }
         guard await dialogs?.confirm("Exportar nota", "Tem certeza de que deseja exportar a nota para fora do cofre?",
                                      action: "Exportar", cancelByDefault: true) == true,
-              let target = await chooseFile(.save, "Exportar nota", kind: .markdown, name: MarkdownExport.safeStem(title)) else { return }
+              let target = await chooseFile(.save, "Exportar nota", kind: .markdown, name: NoteExport.safeStem(title)) else { return }
         do {
-            try MarkdownExport.write(to: target, title: title, body: editor.body)
+            try NoteExport.writeMarkdown(to: target, title: title, body: editor.body)
             await alert("Nota exportada", "Arquivo criado: \(target.lastPathComponent)")
         } catch {
             await alert("Não foi possível exportar a nota", "Verifique a pasta escolhida e tente novamente.")
+        }
+    }
+
+    /// Salva a nota como está na tela em PDF, com o título como nome do arquivo.
+    public func exportPDF() async {
+        guard isOpen, let renderPDF else { return }
+        let title = editor.title.trimmed
+        guard !title.isEmpty else {
+            await alert("Título necessário", "Dê um título à nota antes de salvar em PDF.")
+            return requestFocus(.title)
+        }
+        let segments = MarkdownPreview.render(editor.body)
+        // O aviso substitui o texto que não cabe na visualização; o PDF sairia incompleto.
+        guard !segments.contains(where: { $0.styles.contains(.notice) }) else {
+            return await alert("Nota grande demais para PDF", "Exporte a nota em Markdown ou divida o texto.")
+        }
+        guard let target = await chooseFile(.save, "Salvar em PDF. O arquivo fica fora do cofre, sem a proteção da senha.",
+                                            kind: .pdf, name: NoteExport.safeStem(title)) else { return }
+        let images = editor.attachments.map { PrintableNote.Picture(name: $0.name, data: $0.data) }
+        do {
+            try NoteExport.write(renderPDF(PrintableNote(title: title, segments: segments, images: images)), to: target)
+            await alert("PDF salvo", "\(target.lastPathComponent) foi salvo na pasta \(target.deletingLastPathComponent().lastPathComponent).")
+        } catch {
+            await alert("Não foi possível salvar o PDF", "Verifique a pasta escolhida e tente novamente. A nota não foi alterada.")
         }
     }
 

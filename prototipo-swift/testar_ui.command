@@ -60,6 +60,8 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
 13. Deixe um rascunho em cada janela e use Cmd+Q. Cancele na segunda pergunta: as duas continuam abertas.
 14. Ctrl+Cmd+L e "Justificar". Esperado: margens retas, com hífens só na tela; cursor no lugar e nenhum
     rascunho novo. Escreva, use Cmd+Z e "Visualizar". Fora da Carta, o texto volta à esquerda.
+15. Botão de exportar > "Salvar em PDF…". Esperado: janela do macOS com o título da nota como nome, na
+    pasta da base; depois, o aviso "PDF salvo". Abra o arquivo: texto, acentos e imagens inteiras.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

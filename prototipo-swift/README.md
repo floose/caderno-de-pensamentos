@@ -1,6 +1,6 @@
 # Caderno 2.0 (Swift)
 
-Versão nativa do Caderno de Pensamentos, com os recursos da 1.4.7. Está em teste, na `2.0.0-beta.5`: faça um backup antes de abrir uma base importante. As novidades ficam no [CHANGELOG](CHANGELOG.md).
+Versão nativa do Caderno de Pensamentos, com os recursos da 1.4.7. Está em teste, na `2.0.0-beta.6`: faça um backup antes de abrir uma base importante. As novidades ficam no [CHANGELOG](CHANGELOG.md).
 
 **Requisito eliminatório:** abrir todos os cofres `.cpv` antigos. O formato e a proteção da senha não mudam.
 

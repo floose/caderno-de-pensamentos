@@ -19,6 +19,7 @@ import SwiftUI
         notebook = Notebook(environment: environment, openVaults: openVaults)
         bodyEditor = BodyEditor(editor: notebook.editor)
         notebook.dialogs = dialogs
+        notebook.renderPDF = { try NotePDF.render($0, isJustified: letterStyle.isJustified) }
         bodyEditor.onPasteImage = { [weak self] data in self?.run { await $0.pasteImage(data) } }
         bodyEditor.onEscape = { [weak self] in self?.run { await $0.escape() } }
     }

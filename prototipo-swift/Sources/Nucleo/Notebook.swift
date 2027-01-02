@@ -28,6 +28,8 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
     @ObservationIgnored let openVaults: OpenVaults
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored public weak var dialogs: (any Dialogs)?
+    /// Desenha as páginas; fica na interface, que conhece as fontes.
+    @ObservationIgnored public var renderPDF: ((PrintableNote) throws -> Data)?
     @ObservationIgnored var session: VaultSession?
     @ObservationIgnored var attachments: [Attachment] = []
     @ObservationIgnored private var searchTexts: [String: String] = [:]

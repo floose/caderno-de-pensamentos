@@ -41,9 +41,9 @@ import Testing
     }
 
     @Test func sanitizesExportNames() {
-        #expect(MarkdownExport.safeStem("Ação: a/b  ..") == "Ação- a-b")
-        #expect(MarkdownExport.safeStem("///") == "-")
-        #expect(MarkdownExport.safeStem(" . ") == "nota-sem-titulo")
+        #expect(NoteExport.safeStem("Ação: a/b  ..") == "Ação- a-b")
+        #expect(NoteExport.safeStem("///") == "-")
+        #expect(NoteExport.safeStem(" . ") == "nota-sem-titulo")
     }
 
     @Test func releaseNotesHideTechnicalDetails() {

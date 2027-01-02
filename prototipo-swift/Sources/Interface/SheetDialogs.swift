@@ -111,6 +111,7 @@ import UniformTypeIdentifiers
         panel.allowedContentTypes = switch request.kind {
         case .vault: [UTType(filenameExtension: "cpv") ?? .data]
         case .markdown: [UTType(filenameExtension: "md") ?? .plainText]
+        case .pdf: [.pdf]
         case .image: [.png, .jpeg, .gif, .webP]
         }
         panel.allowsOtherFileTypes = false

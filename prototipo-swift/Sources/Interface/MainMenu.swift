@@ -90,7 +90,8 @@ import Nucleo
             flow("Novo texto", "n") { await $0.newNote() }, flow("Salvar", "s") { _ = await $0.saveNote() },
             flow("Descartar alterações", when: { $0.editor.isDirty }) { $0.discardChanges() }, .separator(),
             flow("Adicionar imagem…") { await $0.addImage() }, open("Colar imagem") { workspace.pasteImageFromClipboard() },
-            .separator(), flow("Nova coleção…") { await $0.addCollection() }, flow("Exportar nota…") { await $0.exportNote() },
+            .separator(), flow("Nova coleção…") { await $0.addCollection() }, flow("Salvar em PDF…") { await $0.exportPDF() },
+            flow("Exportar em Markdown…") { await $0.exportNote() },
             flow("Excluir nota…", when: { $0.editor.entryID != nil }) { await $0.deleteNote() },
         ])
     }

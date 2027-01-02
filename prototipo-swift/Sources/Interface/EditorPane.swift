@@ -67,7 +67,12 @@ private struct EditorToolbar: View {
             ToolButton(title: editor.favorite ? "Retirar dos favoritos" : "Favoritar", symbol: editor.favorite ? "star.fill" : "star") { editor.favorite.toggle() }
             ToolButton(title: "Expandir escrita", symbol: "arrow.up.left.and.arrow.down.right", help: "Expandir escrita (⌃⌘E)") { notebook.toggleExpanded() }
             ToolButton(title: "Modo Carta", symbol: "doc.plaintext", help: "Modo Carta (⌃⌘L)") { notebook.toggleLetter() }
-            ToolButton(title: "Exportar nota", symbol: "square.and.arrow.up") { workspace.run { await $0.exportNote() } }
+            Menu {
+                Button("Salvar em PDF…") { workspace.run { await $0.exportPDF() } }
+                Button("Exportar em Markdown…") { workspace.run { await $0.exportNote() } }
+            } label: { Image(systemName: "square.and.arrow.up").font(.system(size: 14)) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 32, height: 30).tint(Palette.ink)
+                .help("Salvar em PDF ou Markdown").accessibilityLabel("Exportar nota")
             ToolButton(title: "Excluir nota", symbol: "trash") { workspace.run { await $0.deleteNote() } }.disabled(editor.entryID == nil)
                 .opacity(editor.entryID == nil ? 0.35 : 1)
             VersionLink(workspace: workspace, label: AppIdentity.shortVersionLabel).lineLimit(1).fixedSize().padding(.leading, 2)

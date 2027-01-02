@@ -5,7 +5,7 @@ public enum UnsavedChoice: Sendable { case save, discard, cancel }
 /// Pedido de arquivo feito pelos fluxos da base.
 public struct FileRequest: Sendable {
     public enum Mode: Sendable { case open, save }
-    public enum Kind: Sendable { case vault, markdown, image }
+    public enum Kind: Sendable { case vault, markdown, pdf, image }
     public let mode: Mode
     public let kind: Kind
     public let title: String

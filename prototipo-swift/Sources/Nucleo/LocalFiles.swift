@@ -5,7 +5,7 @@ import Foundation
 public enum AppIdentity {
     public static let bundleID = "org.caderno.pensamentos.swift"
     /// Fonte única da versão; `montar_app.command` a lê desta linha.
-    public static let version = "2.0.0-beta.5"
+    public static let version = "2.0.0-beta.6"
     public static let versionLabel = "Versão \(version)"
     /// Rótulo curto para a barra da nota, que precisa caber na janela mínima.
     public static let shortVersionLabel = "2.0 beta"
@@ -85,14 +85,26 @@ struct Preferences {
     }
 }
 
-/// Exportação de uma nota em Markdown para fora do cofre.
-enum MarkdownExport {
+/// Nota pronta para virar páginas, já sem ligação com o cofre.
+public struct PrintableNote: Sendable {
+    public struct Picture: Sendable { public let name: String, data: Data }
+    public let title: String
+    public let segments: [PreviewSegment]
+    public let images: [Picture]
+}
+
+/// Exportação de uma nota para fora do cofre.
+enum NoteExport {
     /// Grava no local escolhido no seletor do sistema, que já confirmou uma substituição.
-    static func write(to target: URL, title: String, body: String) throws {
+    static func writeMarkdown(to target: URL, title: String, body: String) throws {
         var trailing = body
         while let last = trailing.unicodeScalars.last, String(last).isBlank { trailing.unicodeScalars.removeLast() }
         let content = "# \(title.trimmed)\n" + (trailing.isEmpty ? "" : "\n\(trailing)\n")
-        try Data(content.utf8).write(to: target, options: .atomic)
+        try write(Data(content.utf8), to: target)
+    }
+
+    static func write(_ data: Data, to target: URL) throws {
+        try data.write(to: target, options: .atomic)
         // Só o dono lê a nota exportada; a falha aqui não desfaz a exportação.
         chmod(target.path(percentEncoded: false), 0o600)
     }

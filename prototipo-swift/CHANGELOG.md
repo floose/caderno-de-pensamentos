@@ -2,6 +2,19 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.6 — notas em PDF
+
+- **Salvar em PDF.** No botão de exportar ou no menu Nota, a opção "Salvar em PDF…" cria um arquivo A4 com o título, o texto formatado e as imagens da nota.
+- **Nome e pasta prontos.** O arquivo já vem com o título da nota e a janela do macOS abre na pasta da sua base. Você pode mudar os dois.
+- **Confirmação.** O Caderno avisa quando o PDF foi salvo e em que pasta.
+- **Justificado, se você quiser.** O PDF segue a escolha feita no Modo Carta.
+- **Atenção:** o PDF fica fora do cofre e não é protegido pela sua senha.
+
+### Detalhes técnicos
+
+- `NotePDF` desenha com TextKit e Quartz: texto selecionável, imagens de até 1.800 pixels. O núcleo só recebe os bytes prontos e não conhece a interface.
+- Nenhuma permissão nova no App Sandbox; o acesso vem do seletor do sistema. O arquivo só pode ser lido pela sua conta.
+
 ## 2.0.0-beta.5 — cartas justificadas
 
 - **Texto justificado no Modo Carta.** O botão "Justificar" alinha as duas margens enquanto você escreve e também na visualização. "Alinhar à esquerda" volta ao normal.

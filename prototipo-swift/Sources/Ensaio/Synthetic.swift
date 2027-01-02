@@ -1,6 +1,7 @@
 import AppKit
 import Cofre
 import Foundation
+@testable import Nucleo
 
 /// Base inventada para os ensaios; nunca usa arquivos do usuário.
 enum Synthetic {
@@ -51,6 +52,18 @@ enum Synthetic {
             ))
         }
         return Snapshot(document: document, attachments: attachments)
+    }
+
+    /// Nota com estilos variados, duas páginas de texto e imagens de proporções diferentes.
+    static func printable() -> PrintableNote {
+        let body = "## Começo\n\n" + texts[0].body + "\n\n```\nlet x = 1\n```\n\n"
+            + Array(repeating: texts[0].body.components(separatedBy: "\n")[0] + " Uma responsabilidade extraordinariamente silenciosa.", count: 9).joined(separator: "\n\n")
+        let sizes = [(1822, 1000), (500, 1900), (120, 80)]
+        let images = sizes.map { width, height in
+            PrintableNote.Picture(name: "recorte \(width)x\(height).png",
+                                  data: NSBitmapImageRep(cgImage: picture(width: width, height: height)).representation(using: .png, properties: [:])!)
+        }
+        return PrintableNote(title: "A atenção como escolha", segments: MarkdownPreview.render(body), images: images)
     }
 
     /// Recorte com borda e diagonal, que denunciam qualquer corte.

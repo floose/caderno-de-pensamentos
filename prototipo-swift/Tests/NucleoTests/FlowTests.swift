@@ -10,6 +10,7 @@ import Testing
     var passwords: [String?] = []
     var texts: [String?] = []
     var files: [URL?] = []
+    var suggestedNames: [String] = []
     var choices: [UnsavedChoice] = []
     var confirms = true
 
@@ -18,7 +19,10 @@ import Testing
     func password(_ title: String, _ message: String, action: String) async -> String? { passwords.removeFirst() }
     func text(_ title: String, _ message: String, action: String, initial: String) async -> String? { texts.removeFirst() }
     func unsavedChanges() async -> UnsavedChoice { choices.removeFirst() }
-    func file(_ request: FileRequest) async -> URL? { files.removeFirst() }
+    func file(_ request: FileRequest) async -> URL? {
+        suggestedNames.append(request.name)
+        return files.removeFirst()
+    }
     func changePassword(_ attempt: @escaping @MainActor (String, String) async -> String?) async -> Bool {
         await attempt(passwords.removeFirst()!, passwords.removeFirst()!) == nil
     }
@@ -212,6 +216,32 @@ import Testing
         #expect(notebook.document!.attachments.map(\.filename) == ["imagem-colada.png"])
         await notebook.deleteNote()
         #expect(notebook.document!.entries.isEmpty && notebook.document!.attachments.isEmpty && script.alerts.isEmpty)
+    }
+
+    @Test func savesPDFNamedAfterTheNote() async throws {
+        await create()
+        await write("Ideias: 2027", "corpo **forte**")
+        notebook.editor.body += "\nrascunho"
+        var printed: PrintableNote?
+        notebook.renderPDF = { printed = $0; return Data("pdf".utf8) }
+        let target = folder.appending(path: "Ideias.pdf")
+        script.files = [target, nil]
+        script.suggestedNames = []
+        await notebook.exportPDF()
+        #expect(script.suggestedNames == ["Ideias- 2027"] && script.alerts == ["PDF salvo"])
+        #expect(try Data(contentsOf: target) == Data("pdf".utf8) && notebook.editor.isDirty)
+        #expect(printed?.title == "Ideias: 2027" && printed?.segments.map(\.text).joined().contains("rascunho") == true)
+        // Cancelar o seletor não avisa nem grava.
+        await notebook.exportPDF()
+        #expect(script.alerts.count == 1)
+        notebook.editor.body = String(repeating: "a", count: 1_048_577)
+        await notebook.exportPDF()
+        notebook.renderPDF = { _ in throw CocoaError(.fileWriteUnknown) }
+        notebook.editor.body = "corpo"
+        script.files = [target]
+        await notebook.exportPDF()
+        #expect(script.alerts == ["PDF salvo", "Nota grande demais para PDF", "Não foi possível salvar o PDF"])
+        #expect(try Data(contentsOf: target) == Data("pdf".utf8))
     }
 
     @Test func exportsBackupsRestoresAndChangesPassword() async throws {

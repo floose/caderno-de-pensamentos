@@ -2,17 +2,19 @@ import AppKit
 import Cofre
 @testable import Interface
 @testable import Nucleo
+import PDFKit
 
 /// Responde aos diálogos no ensaio, que não mostra folhas.
 @MainActor private final class Answers: Dialogs {
     var choice = UnsavedChoice.cancel
     var alerts: [String] = []
+    var target: URL?
     func alert(_ title: String, _ message: String) async { alerts.append(title) }
     func confirm(_ title: String, _ message: String, action: String, cancelByDefault: Bool) async -> Bool { true }
     func password(_ title: String, _ message: String, action: String) async -> String? { nil }
     func text(_ title: String, _ message: String, action: String, initial: String) async -> String? { nil }
     func unsavedChanges() async -> UnsavedChoice { choice }
-    func file(_ request: FileRequest) async -> URL? { nil }
+    func file(_ request: FileRequest) async -> URL? { target }
     func changePassword(_ attempt: @escaping @MainActor (String, String) async -> String?) async -> Bool { false }
 }
 
@@ -83,6 +85,7 @@ import Cofre
         await exerciseNavigation()
         await exerciseDrafts()
         try await exerciseImages()
+        await exercisePDF(folder)
         try await exerciseWindows(folder)
         let saved = try VaultSession.open(url, password: Synthetic.password).snapshot
         check("o arquivo contém o que foi salvo", saved == Snapshot(document: book.document!, attachments: book.attachments))
@@ -175,6 +178,25 @@ import Cofre
         check("a visualização mantém o campo de texto vivo", text.window === application.window)
         await press("j")
         check("⌘J volta da visualização ao texto", !book.editor.isPreviewing && application.workspace.bodyEditor.isFocused)
+    }
+
+    private func exercisePDF(_ folder: URL) async {
+        await book.selectNote("nota-0")
+        let target = folder.appending(path: "nota.pdf")
+        answers.target = target
+        await book.exportPDF()
+        let short = PDFDocument(url: target)
+        check("a nota vira PDF com título, texto e imagens", answers.alerts.last == "PDF salvo" && short?.pageCount == 1
+            && short?.string?.contains("A atenção como escolha") == true && short?.string?.contains("esquema.png") == true
+            && short?.string?.contains("**") == false)
+        let original = book.editor.body
+        book.editor.body = (1...400).map { "Parágrafo número \($0), com texto suficiente para ocupar a linha." }.joined(separator: "\n\n")
+        await book.exportPDF()
+        let long = PDFDocument(url: target), content = long?.string ?? ""
+        check("um texto longo passa por várias páginas sem perder parágrafos", (long?.pageCount ?? 0) > 5
+            && (1...400).allSatisfy { content.contains("número \($0),") })
+        book.editor.body = original
+        answers.target = nil
     }
 
     private func show(_ window: NSWindow) async {
