@@ -1,6 +1,7 @@
 import Cofre
 import Foundation
 @testable import Nucleo
+import Observation
 import Testing
 
 /// Responde às perguntas dos fluxos na ordem preparada e registra os alertas.
@@ -213,51 +214,55 @@ import Testing
         #expect(try VaultSession.open(file, password: "nova senha").snapshot.document.entries.count == 1)
     }
 
-    /// Inicia a ação e volta quando a gravação já saiu da tela principal.
-    private func startSaving<Value: Sendable>(_ action: @escaping @MainActor (Notebook) async -> Value) async -> Task<Value?, Never> {
-        let task = Task { await notebook.perform(action) }
-        while !notebook.isSaving { await Task.yield() }
-        return task
+    /// Executa `change` no exato início da próxima gravação, quando a revisão a salvar já foi montada.
+    private func whenSaving(_ change: @escaping @MainActor () -> Void) {
+        withObservationTracking { _ = notebook.isSaving } onChange: { MainActor.assumeIsolated(change) }
     }
 
     @Test func typingWhileSavingIsKeptAsDraft() async {
         await create()
         await write("Nota", "um")
-        notebook.editor.body = "dois"
-        let saving = await startSaving { await $0.saveNote() }
-        notebook.editor.title = " Outro título "
-        notebook.editor.body += " três"
-        notebook.editor.tagsText = "#nova"
-        notebook.editor.favorite = true
-        #expect(await saving.value == true)
-        #expect(notebook.document?.entries.first?.body == "dois" && notebook.document?.entries.first?.favorite == false)
-        #expect(notebook.editor.title == " Outro título " && notebook.editor.body == "dois três")
-        #expect(notebook.editor.tagsText == "#nova" && notebook.editor.favorite && notebook.editor.isDirty)
+        let editor = notebook.editor
+        editor.body = "dois"
+        whenSaving {
+            editor.title = " Outro título "
+            editor.body += " três"
+            editor.tagsText = "#nova"
+            editor.favorite = true
+        }
         #expect(await notebook.saveNote())
-        #expect(!notebook.editor.isDirty && notebook.document?.entries.first?.body == "dois três")
+        #expect(notebook.document?.entries.first?.body == "dois" && notebook.document?.entries.first?.favorite == false)
+        #expect(editor.title == " Outro título " && editor.body == "dois três" && editor.tagsText == "#nova" && editor.favorite && editor.isDirty)
+        #expect(await notebook.saveNote())
+        #expect(!editor.isDirty && notebook.document?.entries.first?.body == "dois três")
     }
 
     @Test func closingWhileSavingAsksAboutNewText() async {
         await create()
         await write("Nota", "um")
-        notebook.editor.body = "dois"
+        let editor = notebook.editor
+        editor.body = "dois"
         script.choices = [.save, .cancel]
-        let closing = await startSaving { await $0.closeVault() }
-        notebook.editor.body = "três"
-        #expect(await closing.value == false)
-        #expect(notebook.isOpen && notebook.editor.body == "três" && script.choices.isEmpty)
+        whenSaving { editor.body = "três" }
+        #expect(await notebook.closeVault() == false)
+        #expect(notebook.isOpen && editor.body == "três" && script.choices.isEmpty)
     }
 
     @Test func actionsWaitForTheSave() async {
         await create()
         await write("Primeira", "a")
         await write("Segunda", "b")
-        let first = notebook.document!.entries[0].id
+        let notebook = notebook, first = notebook.document!.entries[0].id
         notebook.editor.body = "b2"
-        let saving = await startSaving { await $0.saveNote() }
-        #expect(notebook.acceptsActions)
-        await notebook.perform { await $0.selectNote(first) }
-        #expect(await saving.value == true)
+        var selection: Task<Bool, Never>?
+        whenSaving {
+            selection = Task {
+                #expect(notebook.acceptsActions)
+                return await notebook.perform { await $0.selectNote(first) } != nil
+            }
+        }
+        #expect(await notebook.perform { await $0.saveNote() } == true)
+        #expect(await selection?.value == true)
         #expect(notebook.editor.entryID == first && notebook.document?.entries[1].body == "b2")
     }
 
