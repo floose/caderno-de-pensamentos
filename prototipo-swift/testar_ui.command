@@ -54,6 +54,10 @@ O app recusa arquivos fora dela. Use apenas textos e senhas inventados.
 10. Abra de novo. Esperado: pede só a senha da última base, sem escolher arquivo ou pasta.
 11. Uso da base, no canto inferior esquerdo. Esperado: "Menos de 1 MB" na base nova; depois de salvar
     imagens que somem mais de 1 MB, "1 de 100 MB" ou mais. Parar o ponteiro ali mostra o valor exato.
+12. Com uma base aberta, botão direito no ícone do Caderno no Dock > "Abrir nova janela".
+    Esperado: tela de entrada, sem pedir senha. Escolha a base que já está aberta: aparece um aviso.
+    Crie outra base. Cmd+S, busca e Cmd+Z valem só para a janela em uso.
+13. Deixe um rascunho em cada janela e use Cmd+Q. Cancele na segunda pergunta: as duas continuam abertas.
 
 ROTEIRO
 if [ "$MODE" = "--app" ]; then

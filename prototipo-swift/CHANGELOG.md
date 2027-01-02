@@ -2,6 +2,18 @@
 
 A versão em Python tem o [próprio changelog](../CHANGELOG.md). O link da versão, no aplicativo, mostra o texto de cada versão até "Detalhes técnicos".
 
+## 2.0.0-beta.4 — várias bases abertas
+
+- **Mais de uma base ao mesmo tempo.** Com o Caderno aberto, clique com o botão direito no ícone dele no Dock e escolha "Abrir nova janela". Ela permite criar uma base ou abrir outra que já existe.
+- **Janelas independentes.** Cada uma tem suas notas, sua busca e sua senha. Fechar uma janela fecha só a base dela; fechar a última encerra o Caderno.
+- **Aviso de base já aberta.** A mesma base não abre em duas janelas: o Caderno avisa antes de pedir a senha.
+- **Encerrar com segurança.** Ao sair, o Caderno pergunta sobre os rascunhos de todas as janelas antes de fechar qualquer base.
+
+### Detalhes técnicos
+
+- Um só processo, com um `Workspace` por janela. `OpenVaults` compara o arquivo (dispositivo e inode), e não o nome. Os menus consultam a janela ativa ao serem usados.
+- Ao abrir, o Caderno continua oferecendo só a última base usada. O formato CPV1 não mudou.
+
 ## 2.0.0-beta.3 — imagens inteiras
 
 - **Ampliação corrigida.** Ao clicar numa imagem, ela aparece inteira, ajustada à janela. Antes, só uma faixa era mostrada.

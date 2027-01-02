@@ -28,6 +28,7 @@ import Testing
     private let folder: URL
     private let script = Script()
     private let notebook: Notebook
+    private let openVaults = OpenVaults()
     private var file: URL { folder.appending(path: "base.cpv") }
     private let pixel = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../tests/fixtures/pixel.png").standardizedFileURL
 
@@ -37,7 +38,7 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         notebook = Notebook(environment: AppEnvironment(
             initialFolder: folder, testProfile: folder, preferencesFolder: folder.appending(path: "config")
-        ))
+        ), openVaults: openVaults)
         notebook.dialogs = script
     }
 
@@ -69,6 +70,26 @@ import Testing
         #expect(!notebook.editor.isDirty && notebook.editor.tagsText == "#a, #b")
         await reopen()
         #expect(notebook.editor.title == "Primeira" && notebook.editor.body == "texto" && script.alerts.isEmpty)
+    }
+
+    @Test func refusesVaultOpenInAnotherWindow() async throws {
+        await create()
+        await write("Primeira")
+        let other = Notebook(environment: notebook.environment, openVaults: openVaults), answers = Script()
+        other.dialogs = answers
+        let link = folder.appending(path: "atalho.cpv")
+        try FileManager.default.linkItem(at: file, to: link)
+        // Sem senhas preparadas: pedir uma derrubaria o teste.
+        answers.files = [file, link]
+        await other.chooseVault()
+        await other.chooseVault()
+        #expect(answers.alerts == ["Esta base já está aberta", "Esta base já está aberta"] && !other.isOpen && notebook.isOpen)
+        #expect(await notebook.closeVault())
+        answers.files = [file]
+        answers.passwords = ["senha"]
+        await other.chooseVault()
+        #expect(other.isOpen && other.editor.title == "Primeira")
+        #expect(await other.closeVault())
     }
 
     @Test func refusesBadPasswordsAndFilesOutsideProfile() async {

@@ -6,7 +6,7 @@ extension Notebook {
     // MARK: Rascunho
 
     /// Resolve alterações pendentes; falso se o usuário cancelar ou o salvamento falhar.
-    func resolveDraft() async -> Bool {
+    public func resolveDraft() async -> Bool {
         guard isOpen, editor.isDirty else { return true }
         switch await dialogs?.unsavedChanges() ?? .cancel {
         case .save:

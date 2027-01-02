@@ -16,6 +16,7 @@ public struct RootView: View {
         .frame(minWidth: Metrics.minimumWindowSize.width, maxWidth: .infinity,
                minHeight: Metrics.minimumWindowSize.height, maxHeight: .infinity)
         .background(Palette.window).ignoresSafeArea()
+        .onChange(of: notebook.fileName, initial: true) { workspace.nameWindow() }
         .onExitCommand { workspace.run { await $0.escape() } }
     }
 }

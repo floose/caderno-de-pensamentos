@@ -40,7 +40,7 @@ import Cofre
 
     private init(_ application: Application) {
         self.application = application
-        menu = MainMenu(workspace: application.workspace).build()
+        menu = MainMenu { application.workspace }.build()
         NSApp.mainMenu = menu
         application.workspace.notebook.dialogs = answers
     }
@@ -82,6 +82,7 @@ import Cofre
         await exerciseNavigation()
         await exerciseDrafts()
         try await exerciseImages()
+        try await exerciseWindows(folder)
         let saved = try VaultSession.open(url, password: Synthetic.password).snapshot
         check("o arquivo contém o que foi salvo", saved == Snapshot(document: book.document!, attachments: book.attachments))
     }
@@ -145,6 +146,42 @@ import Cofre
         check("a visualização mantém o campo de texto vivo", text.window === application.window)
         await press("j")
         check("⌘J volta da visualização ao texto", !book.editor.isPreviewing && application.workspace.bodyEditor.isFocused)
+    }
+
+    private func show(_ window: NSWindow) async {
+        application.windowDidBecomeMain(Notification(name: NSWindow.didBecomeMainNotification, object: window))
+        await settle()
+    }
+
+    /// Duas janelas com bases diferentes, sem colocá-las na tela.
+    private func exerciseWindows(_ folder: URL) async throws {
+        let first = application.window, firstBook = book
+        check("o Dock oferece outra janela", application.applicationDockMenu(NSApp)?.items.map(\.title) == ["Abrir nova janela"])
+        application.openWindow()
+        await settle()
+        let second = application.window, secondBook = book
+        secondBook.dialogs = answers
+        check("a nova janela começa sem base e sem pedir senha", second !== first && !secondBook.isOpen && firstBook.isOpen && secondBook.acceptsActions)
+        try secondBook.activate(VaultSession.create(at: folder.appending(path: "outra.cpv"), password: Synthetic.password, snapshot: Synthetic.snapshot()))
+        await settle()
+        check("cada janela tem o nome da própria base", first.title == "ensaio.cpv" && second.title == "outra.cpv")
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        type("só aqui ")
+        await show(first)
+        let firstText = firstBook.document?.entries.map(\.body)
+        await press("s")
+        check("⌘S numa janela não salva a outra", secondBook.editor.isDirty && firstBook.document?.entries.map(\.body) == firstText)
+        answers.choice = .cancel
+        let quit = await application.prepareToQuit()
+        check("cancelar ⌘Q mantém todas as bases abertas", !quit && firstBook.isOpen && secondBook.isOpen && secondBook.editor.isDirty)
+        let kept = await application.close(second)
+        check("cancelar mantém a janela com rascunho", !kept && application.windowCount == 2)
+        answers.choice = .save
+        let closed = await application.close(second)
+        check("fechar uma janela salva e fecha só a base dela", closed && application.windowCount == 1 && !secondBook.isOpen && firstBook.isOpen)
+        let saved = try VaultSession.open(folder.appending(path: "outra.cpv"), password: Synthetic.password).snapshot
+        check("o rascunho foi para a base certa", saved.document.entries.filter { $0.body.hasPrefix("só aqui ") }.count == 1)
+        check("os menus voltam à janela restante", application.window === first)
     }
 
     /// Mede a folha real da imagem ampliada, sem exibi-la, em proporções comuns de recortes.

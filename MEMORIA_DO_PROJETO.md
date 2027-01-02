@@ -20,6 +20,7 @@ Ponto de entrada para novas sessões. Antes de agir, leia `AGENTS.md`, as instru
 - Ensaio na janela real (`Ensaio --janela`) aprovado a partir da fonte: última base, senha, cliques na lista e nos filtros, e aviso de rascunho ao encerrar.
 - A `2.0.0-beta.2` acrescenta o indicador de uso da base; falta o aceite manual dele.
 - A `2.0.0-beta.3` corrige a ampliação, que cortava a imagem, as miniaturas e a colagem de TIFF grande. Aceite manual do usuário em 2027-01-02, no app montado.
+- A `2.0.0-beta.4` abre várias bases, uma por janela. Por decisão do usuário, a opção fica só no menu do ícone no Dock, a janela nova não oferece a última base, e uma base já aberta gera aviso. Publicação autorizada pelo usuário em 2027-01-02.
 - Critérios para a `2.0.0`: duas a três semanas de uso real sem perda, backup restaurado, atualização do app instalado, ensaio de disco cheio e de interrupção na gravação, e nenhum defeito grave aberto.
 - Aceite manual da `2.0.0-beta.1` pelo usuário em 2027-01-02, no app montado. A versão é definida em `prototipo-swift/Sources/Nucleo/LocalFiles.swift`, e as novidades, em `prototipo-swift/CHANGELOG.md`; a montagem recusa versão sem novidades.
 

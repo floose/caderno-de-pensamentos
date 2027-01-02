@@ -10,8 +10,11 @@ import SwiftUI
     @ObservationIgnored let bodyEditor: BodyEditor
     var isCalendarShown = false
 
-    public init(environment: AppEnvironment) {
-        notebook = Notebook(environment: environment)
+    /// Nome da janela sem base aberta.
+    static let untitledWindow = "Caderno de Pensamentos"
+
+    public init(environment: AppEnvironment, openVaults: OpenVaults) {
+        notebook = Notebook(environment: environment, openVaults: openVaults)
         bodyEditor = BodyEditor(editor: notebook.editor)
         notebook.dialogs = dialogs
         bodyEditor.onPasteImage = { [weak self] data in self?.run { await $0.pasteImage(data) } }
@@ -54,8 +57,17 @@ import SwiftUI
         }
     }
 
-    /// Fecha a base antes de sair; falso se o usuário cancelar.
-    public func prepareToQuit() async -> Bool {
+    /// Identifica a janela pela base no Dock, no menu Janela e no Mission Control.
+    func nameWindow() { dialogs.window?.title = notebook.isOpen ? notebook.fileName : Self.untitledWindow }
+
+    /// Resolve só o rascunho; falso se o usuário cancelar ou outra ação estiver em andamento.
+    func resolveDraft() async -> Bool {
+        await dialogs.dismissInformation()
+        return await notebook.perform { await $0.resolveDraft() } ?? false
+    }
+
+    /// Fecha a base antes de fechar a janela; falso se o usuário cancelar.
+    func prepareToClose() async -> Bool {
         await dialogs.dismissInformation()
         return await notebook.perform { await $0.closeVault() } ?? false
     }

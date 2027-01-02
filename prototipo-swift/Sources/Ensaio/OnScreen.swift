@@ -21,7 +21,7 @@ import Cofre
         try VaultSession.create(at: url, password: Synthetic.password, snapshot: Synthetic.snapshot()).close()
         try Preferences(folder: preferences).save(lastVault: url)
         let application = Application(environment: AppEnvironment(initialFolder: folder, testProfile: folder, preferencesFolder: preferences))
-        NSApp.mainMenu = MainMenu(workspace: application.workspace).build()
+        NSApp.mainMenu = MainMenu { application.workspace }.build()
         application.openWindow()
         application.window.makeKeyAndOrderFront(nil)
         NSApp.activate()
@@ -101,7 +101,7 @@ import Cofre
         await capture("5_carta")
         book.editor.body += " Rascunho."
         var mayQuit: Bool?
-        Task { mayQuit = await application.workspace.prepareToQuit() }
+        Task { mayQuit = await application.prepareToQuit() }
         await pause(900)
         check("encerrar com rascunho pergunta antes", window.attachedSheet != nil && mayQuit == nil)
         if let sheet = window.attachedSheet {

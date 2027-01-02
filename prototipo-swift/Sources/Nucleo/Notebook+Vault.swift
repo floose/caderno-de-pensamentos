@@ -48,6 +48,7 @@ extension Notebook {
         guard environment.allowsInTestProfile(url) else {
             return await alert(Self.folderWarning, "No perfil de teste, escolha um arquivo dentro da pasta de teste indicada no Terminal.")
         }
+        guard !openVaults.isOpenElsewhere(url, than: self) else { return await alertOpenElsewhere(url) }
         guard session?.url.path(percentEncoded: false) != url.path(percentEncoded: false),
               let password = await dialogs?.password("Abrir base", "Digite a senha de \(url.lastPathComponent) para desbloqueá-la.", action: "Abrir base")
         else { return }
@@ -58,9 +59,19 @@ extension Notebook {
         await activateAndRemember(session)
     }
 
+    private func alertOpenElsewhere(_ url: URL) async {
+        await alert("Esta base já está aberta", "\(url.lastPathComponent) está aberta em outra janela do Caderno. "
+            + "Use aquela janela ou escolha outra base.")
+    }
+
     /// Troca de base. O rascunho é conferido aqui, pois pode ter mudado durante a preparação.
     private func activateAndRemember(_ session: VaultSession) async {
         guard await resolveDraft() else { return session.close() }
+        // Outra janela pode ter aberto a mesma base enquanto esta pedia a senha.
+        guard !openVaults.isOpenElsewhere(session.url, than: self) else {
+            session.close()
+            return await alertOpenElsewhere(session.url)
+        }
         do { try activate(session) } catch {
             return await alert("Não foi possível abrir a base", "Feche o aplicativo e tente novamente.")
         }

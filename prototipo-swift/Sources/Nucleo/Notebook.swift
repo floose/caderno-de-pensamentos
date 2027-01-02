@@ -25,14 +25,17 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
     public let editor = NoteEditor()
 
     @ObservationIgnored let environment: AppEnvironment
+    @ObservationIgnored let openVaults: OpenVaults
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored public weak var dialogs: (any Dialogs)?
     @ObservationIgnored var session: VaultSession?
     @ObservationIgnored var attachments: [Attachment] = []
     @ObservationIgnored private var searchTexts: [String: String] = [:]
 
-    public init(environment: AppEnvironment) {
+    /// `openVaults` é comum a todas as janelas.
+    public init(environment: AppEnvironment, openVaults: OpenVaults) {
         self.environment = environment
+        self.openVaults = openVaults
         preferences = Preferences(folder: environment.preferencesFolder)
     }
 
@@ -189,14 +192,24 @@ public enum FocusTarget: Sendable { case title, tags, body, search }
         let snapshot = try session.snapshot
         release()
         self.session = session
+        openVaults.register(session.url, for: self)
         fileName = session.url.lastPathComponent
         publish(snapshot)
         loadEditor(NoteQuery().apply(to: snapshot.document.entries, searchText: { _ in "" }).first?.id)
     }
 
+    /// Sem rascunho nem ação em andamento.
+    public var canCloseNow: Bool { !isBusy && !editor.isDirty }
+
+    /// Fecha a base sem perguntar; não faz nada se houver rascunho ou ação em andamento.
+    public func closeNow() {
+        if canCloseNow { release() }
+    }
+
     /// Fecha a sessão e solta conteúdo, filtros e modos. Só chamar depois de resolver o rascunho.
     func release() {
         session?.close()
+        openVaults.remove(self)
         session = nil
         document = nil
         attachments = []
